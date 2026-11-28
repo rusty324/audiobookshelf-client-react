@@ -55,7 +55,10 @@ export function usePlaybackEventLog({ getSessionId }: UsePlaybackEventLogOptions
         // whole batch. Put back what has not been retried yet, ahead of
         // anything queued since, so the next flush sends it in order. Events
         // that already had their retry are dropped: the log is supplementary.
-        const again = events.filter((event) => !retriedRef.current.has(event))
+        // A batch from a session that has since closed is dropped too: the
+        // next flush would send it under the new session's id.
+        const sameSession = getSessionId() === sessionId
+        const again = sameSession ? events.filter((event) => !retriedRef.current.has(event)) : []
         for (const event of again) retriedRef.current.add(event)
         for (const event of events) if (!again.includes(event)) retriedRef.current.delete(event)
         bufferRef.current = [...again, ...bufferRef.current].slice(-MAX_BUFFERED_EVENTS)
