@@ -31,6 +31,7 @@ interface TwoStageMultiSelectProps {
   disabled?: boolean
   /** Enable reordering of selected items via per-pill move up/down buttons. */
   orderable?: boolean
+  dirty?: boolean
 }
 
 export default function TwoStageMultiSelect({
@@ -46,7 +47,8 @@ export default function TwoStageMultiSelect({
   onValidationError,
   onDuplicateError,
   disabled,
-  orderable
+  orderable,
+  dirty
 }: TwoStageMultiSelectProps) {
   const [editingPillIndex, setEditingPillIndex] = useState<number | null>(null)
   const [isEditingNewItem, setIsEditingNewItem] = useState(false)
@@ -149,6 +151,7 @@ export default function TwoStageMultiSelect({
       allowNew={true}
       showInput={true}
       disabled={disabled}
+      dirty={dirty}
       onMutate={onMutate}
       onValidate={onValidate}
       onValidationError={onValidationError}

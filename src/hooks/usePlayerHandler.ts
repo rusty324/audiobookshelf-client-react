@@ -104,8 +104,8 @@ export interface PlayerHandlerControls {
   pause: () => void
   /** Toggle play/pause */
   playPause: () => void
-  /** Seek to a specific time */
-  seek: (time: number) => void
+  /** Seek to a specific time. Syncs progress when paused unless `shouldSync` is false. */
+  seek: (time: number, shouldSync?: boolean) => void
   /** Jump forward by configured amount */
   jumpForward: () => void
   /** Jump backward by configured amount */
@@ -563,7 +563,7 @@ export function usePlayerHandler(options: UsePlayerHandlerOptions = {}): UsePlay
   }, [])
 
   const seek = useCallback(
-    (time: number) => {
+    (time: number, shouldSync = true) => {
       if (!playerRef.current) return
       const isPlaying = playerStateRef.current === PlayerState.PLAYING
 
@@ -573,9 +573,13 @@ export function usePlayerHandler(options: UsePlayerHandlerOptions = {}): UsePlay
 
       void Promise.resolve(playerRef.current.seek(time, isPlaying))
       setPlaybackTime(playerRef.current.getCurrentTime())
+      // Update progress if paused
+      if (!isPlaying && shouldSync) void syncProgressRef.current(time)
 
       // Always sent as a seek; the server decides whether it was a chapter skip.
-      queueEvent('seek', time, fromTime)
+      // Skipped when shouldSync is false: that is the player following
+      // progress made on another device, not a seek the user made here.
+      if (shouldSync) queueEvent('seek', time, fromTime)
     },
     [queueEvent, setPlaybackTime]
   )
