@@ -81,6 +81,7 @@ export interface DetailsEditRef<TDetails> {
   submit: () => void
   getTitleAndAuthorName: () => { title: string | null; author: string }
   mapBatchDetails: (batchDetails: Partial<TDetails & { tags: string[] }>, mapType?: 'overwrite' | 'append') => void
+  markSaved: () => void
 }
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -100,8 +101,16 @@ function applyTrimFieldsToDetails<TDetails extends Record<string, any>>(details:
   return next ?? details
 }
 
-function stringArraysEqual(a: unknown[], b: unknown[]) {
-  return a.length === b.length && a.every((item) => b.includes(item))
+/**
+ * Arrays are compared ignoring order by default, so a server that returns the
+ * same entries in another order is not a change. With `ordered`, a reorder is
+ * a change: the fork's series move buttons rely on that.
+ */
+function arraysEqual(a: unknown[], b: unknown[], ordered = false) {
+  if (a.length !== b.length) return false
+  if (ordered) return JSON.stringify(a) === JSON.stringify(b)
+  const normalize = (arr: unknown[]) => JSON.stringify(arr.map((item) => JSON.stringify(item)).sort())
+  return normalize(a) === normalize(b)
 }
 
 /** Display-only keys the details form does not edit. */
@@ -137,6 +146,8 @@ interface UseDetailsEditOptions<TDetails> {
   batchAppendLogic?: (state: EditState<TDetails>, detailsToUpdate: Partial<TDetails>) => TDetails
   /** Trim string values for these keys when diffing and building the update payload */
   trimFields?: ReadonlyArray<keyof TDetails>
+  /** Array keys whose order matters, so reordering alone counts as a change */
+  orderedFields?: ReadonlyArray<keyof TDetails>
 }
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -149,7 +160,8 @@ export function useDetailsEdit<TDetails extends Record<string, any>>({
   onChange,
   onSubmit,
   batchAppendLogic,
-  trimFields
+  trimFields,
+  orderedFields
 }: UseDetailsEditOptions<TDetails>) {
   const reducer = useMemo(() => createDetailsReducer<TDetails>(batchAppendLogic), [batchAppendLogic])
 
@@ -191,6 +203,11 @@ export function useDetailsEdit<TDetails extends Record<string, any>>({
     dispatch({ type: 'BATCH_UPDATE', payload: { batchDetails, mapType } })
   }, [])
 
+  const markSaved = useCallback(() => {
+    const committed = applyTrimFieldsToDetails(details, trimFields)
+    dispatch({ type: 'RESET_STATE', payload: { details: committed, tags: [...currentTags] } })
+  }, [details, currentTags, trimFields])
+
   // Calculate changes
   const changes = useMemo(() => {
     const effectiveValue = (source: TDetails, key: keyof TDetails) => {
@@ -208,11 +225,11 @@ export function useDetailsEdit<TDetails extends Record<string, any>>({
         const initialValue = effectiveValue(initialDetails, key)
         const currentValue = effectiveValue(details, key)
 
-        if (Array.isArray(currentValue) && Array.isArray(initialValue)) {
-          if (currentValue.every((item: unknown) => typeof item !== 'object')) {
-            return !stringArraysEqual(currentValue, initialValue)
-          }
-          return JSON.stringify(currentValue) !== JSON.stringify(initialValue)
+        // [], null, and undefined are the same empty array (multi-select writes [])
+        if (Array.isArray(currentValue) || Array.isArray(initialValue)) {
+          const currentArr: unknown[] = Array.isArray(currentValue) ? currentValue : []
+          const initialArr: unknown[] = Array.isArray(initialValue) ? initialValue : []
+          return !arraysEqual(currentArr, initialArr, orderedFields?.includes(key))
         }
 
         // '', null, and undefined are the same empty value (inputs write '')
@@ -236,7 +253,7 @@ export function useDetailsEdit<TDetails extends Record<string, any>>({
       updatePayload.metadata = metadataUpdate
     }
 
-    if (!stringArraysEqual(currentTags, initialTags)) {
+    if (!arraysEqual(currentTags, initialTags)) {
       updatePayload.tags = currentTags
     }
 
@@ -244,7 +261,13 @@ export function useDetailsEdit<TDetails extends Record<string, any>>({
       updatePayload,
       hasChanges: Object.keys(updatePayload).length > 0
     }
-  }, [details, initialDetails, currentTags, initialTags, trimFields])
+  }, [details, initialDetails, currentTags, initialTags, trimFields, orderedFields])
+
+  const dirtyFields = useMemo(() => {
+    const fields = new Set<keyof TDetails | 'tags'>(Object.keys(changes.updatePayload.metadata || {}) as Array<keyof TDetails>)
+    if (changes.updatePayload.tags) fields.add('tags')
+    return fields
+  }, [changes.updatePayload])
 
   // Notify parent of changes
   const handleInputChange = useCallback(() => {
@@ -283,9 +306,10 @@ export function useDetailsEdit<TDetails extends Record<string, any>>({
         title,
         author
       }),
-      mapBatchDetails
+      mapBatchDetails,
+      markSaved
     }),
-    [submitForm, title, author, mapBatchDetails]
+    [submitForm, title, author, mapBatchDetails, markSaved]
   )
 
   return {
@@ -295,6 +319,7 @@ export function useDetailsEdit<TDetails extends Record<string, any>>({
     updateField,
     updateTags,
     mapBatchDetails,
+    dirtyFields,
     changes,
     submitForm,
     dispatch

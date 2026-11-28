@@ -1,5 +1,6 @@
 import { redirectToLogin, refreshSessionWithToken, SessionRefreshResult, SessionRefreshTokens, setTokenCookies } from '@/lib/api'
 import { isTokenExpired, shouldRefreshAccessToken } from '@/lib/jwt'
+import { getProxiedFileSecurityHeaders } from '@/lib/proxyFileSecurity'
 import { cookies } from 'next/headers'
 import { NextRequest, NextResponse } from 'next/server'
 import Logger from './Logger'
@@ -17,6 +18,7 @@ type ResolvedProxyAuth =
       status: number
       error: string
       refreshedTokens: SessionRefreshTokens | null
+      retryAfter: string | null
     }
 
 function isReadableStreamBody(body: BodyInit | null | undefined): body is ReadableStream<Uint8Array> {
@@ -42,6 +44,7 @@ export type BackendProxyFetchResult =
       status: number
       error: string
       refreshedTokens: SessionRefreshTokens | null
+      retryAfter: string | null
     }
 
 async function readUpstreamError(upstream: Response): Promise<string> {
@@ -66,8 +69,10 @@ function refreshedTokensIfDirty(
 }
 
 /**
- * Resolve cookie auth for an upstream request. When proactiveRefresh is true, refreshes
- * before the upstream call so a single-use body stream is not sent with an expired token.
+ * Resolve cookie auth for an upstream request.
+ * A missing or already-expired access token is refreshed before the upstream call.
+ * When proactiveRefresh is true, also refresh inside the expiry buffer so a single-use
+ * body stream is not sent with a token that is about to expire.
  */
 async function resolveProxyAuth(cookieStore: CookieStore, options?: { proactiveRefresh?: boolean }): Promise<ResolvedProxyAuth> {
   const tokens = {
@@ -79,7 +84,7 @@ async function resolveProxyAuth(cookieStore: CookieStore, options?: { proactiveR
   const dirtyTokens = () => refreshedTokensIfDirty(tokens, initial)
 
   if (!tokens.access && !tokens.refresh) {
-    return { ok: false, status: 401, error: 'Unauthorized', refreshedTokens: null }
+    return { ok: false, status: 401, error: 'Unauthorized', refreshedTokens: null, retryAfter: null }
   }
 
   const applySession = (session: SessionRefreshResult) => {
@@ -89,28 +94,52 @@ async function resolveProxyAuth(cookieStore: CookieStore, options?: { proactiveR
     }
   }
 
-  const tryRefresh = async (): Promise<boolean> => {
-    if (!tokens.refresh) return false
-    const session = await refreshSessionWithToken(tokens.refresh)
-    if (!session) return false
-    applySession(session)
-    return true
+  // null means the refresh succeeded. A transient status must not be reported as 401, or the proxy will clear cookies.
+  const tryRefresh = async (): Promise<{ status: number; error: string; retryAfter: string | null } | null> => {
+    if (!tokens.refresh) {
+      return { status: 401, error: 'Unauthorized', retryAfter: null }
+    }
+    const outcome = await refreshSessionWithToken(tokens.refresh)
+    if (outcome.kind === 'ok') {
+      applySession(outcome.session)
+      return null
+    }
+    if (outcome.kind === 'unauthorized') {
+      return { status: 401, error: 'Unauthorized', retryAfter: null }
+    }
+    return { status: outcome.httpStatus, error: 'Token refresh failed', retryAfter: outcome.retryAfter }
   }
 
-  if (!tokens.access && !(await tryRefresh())) {
-    return { ok: false, status: 401, error: 'Unauthorized', refreshedTokens: null }
+  // Buffered requests only retry after an upstream 401, so an expired access cookie has to be refreshed first.
+  if (!tokens.access || isTokenExpired(tokens.access)) {
+    if (tokens.access) {
+      Logger.debug('[resolveProxyAuth] access token is expired')
+    }
+    const failure = await tryRefresh()
+    if (failure) {
+      return {
+        ok: false,
+        status: failure.status,
+        error: failure.error,
+        refreshedTokens: null,
+        retryAfter: failure.retryAfter
+      }
+    }
   }
 
+  // Early refresh while the access token still works. A failure only matters if that token is already expired.
+  let proactiveFailure: { status: number; error: string; retryAfter: string | null } | null = null
   if (options?.proactiveRefresh && tokens.access && tokens.refresh && shouldRefreshAccessToken(tokens.access)) {
-    await tryRefresh()
+    proactiveFailure = await tryRefresh()
   }
 
   if (!tokens.access || isTokenExpired(tokens.access)) {
     return {
       ok: false,
-      status: 401,
-      error: 'Unauthorized - token may be expired',
-      refreshedTokens: dirtyTokens()
+      status: proactiveFailure?.status ?? 401,
+      error: proactiveFailure?.error ?? 'Unauthorized - token may be expired',
+      refreshedTokens: dirtyTokens(),
+      retryAfter: proactiveFailure?.retryAfter ?? null
     }
   }
 
@@ -137,7 +166,8 @@ async function toBackendProxyFetchResult(upstream: Response, refreshedTokens: Se
       ok: false,
       status: 401,
       error: 'Unauthorized - token may be expired',
-      refreshedTokens
+      refreshedTokens,
+      retryAfter: null
     }
   }
 
@@ -146,7 +176,8 @@ async function toBackendProxyFetchResult(upstream: Response, refreshedTokens: Se
       ok: false,
       status: upstream.status,
       error: await readUpstreamError(upstream),
-      refreshedTokens
+      refreshedTokens,
+      retryAfter: upstream.headers.get('retry-after')
     }
   }
 
@@ -156,8 +187,9 @@ async function toBackendProxyFetchResult(upstream: Response, refreshedTokens: Se
 /**
  * Call the backend with cookie auth.
  *
- * Buffered bodies and GET requests may retry once on 401. ReadableStream bodies are
- * refreshed proactively and piped with duplex: 'half' (single-use, no retry).
+ * A locally expired access token is refreshed before the upstream call. Buffered bodies
+ * and GET requests may also retry once on 401. ReadableStream bodies are refreshed
+ * proactively and piped with duplex: 'half' (single-use, no retry).
  */
 export async function fetchBackendWithCookieRefresh(backendUrl: string, cookieStore: CookieStore, init?: RequestInit): Promise<BackendProxyFetchResult> {
   const streaming = isReadableStreamBody(init?.body)
@@ -173,16 +205,26 @@ export async function fetchBackendWithCookieRefresh(backendUrl: string, cookieSt
   const upstream = await upstreamFetchWithAuth(auth.accessToken, backendUrl, init)
   Logger.debug(`[fetchBackendWithCookieRefresh] fetch: upstream: ${upstream.status}`)
 
-  if (!streaming && upstream.status === 401) {
+  // This request already exchanged the refresh token. The upstream 401 was for the new access token.
+  if (!streaming && upstream.status === 401 && !auth.refreshedTokens) {
     const refreshToken = cookieStore.get('refresh_token')?.value ?? null
     if (refreshToken) {
-      const session = await refreshSessionWithToken(refreshToken)
-      if (session) {
-        const retried = await upstreamFetchWithAuth(session.accessToken, backendUrl, init)
+      const outcome = await refreshSessionWithToken(refreshToken)
+      if (outcome.kind === 'ok') {
+        const retried = await upstreamFetchWithAuth(outcome.session.accessToken, backendUrl, init)
         return toBackendProxyFetchResult(retried, {
-          accessToken: session.accessToken,
-          refreshToken: session.refreshToken
+          accessToken: outcome.session.accessToken,
+          refreshToken: outcome.session.refreshToken
         })
+      }
+      if (outcome.kind === 'transient') {
+        return {
+          ok: false,
+          status: outcome.httpStatus,
+          error: 'Token refresh failed',
+          refreshedTokens: auth.refreshedTokens,
+          retryAfter: outcome.retryAfter
+        }
       }
     }
   }
@@ -198,7 +240,11 @@ export function respondProxyFailure(request: NextRequest, result: Extract<Backen
   if (result.status === 401 && request.headers.get('accept') !== 'application/json') {
     return redirectToLogin(request, 'Session expired')
   }
-  return attachRefreshedSessionCookies(NextResponse.json({ error: result.error }, { status: result.status }), result.refreshedTokens)
+  const response = NextResponse.json({ error: result.error }, { status: result.status })
+  if (result.retryAfter) {
+    response.headers.set('Retry-After', result.retryAfter)
+  }
+  return attachRefreshedSessionCookies(response, result.refreshedTokens)
 }
 
 type ProxyBackendResponseOptions = {
@@ -217,7 +263,6 @@ type ProxyBackendStreamingOptions = ProxyBackendResponseOptions & {
 type ProxyBackendBufferedOptions = ProxyBackendResponseOptions & {
   defaultContentType?: string
   cacheControl: string
-  contentDisposition?: string
 }
 
 /**
@@ -256,7 +301,8 @@ export async function proxyBackendStreamingResponse(
           'Content-Type': contentType,
           ...(contentDisposition ? { 'Content-Disposition': contentDisposition } : {}),
           ...(contentLength ? { 'Content-Length': contentLength } : {}),
-          'Cache-Control': options.cacheControl ?? 'no-cache'
+          'Cache-Control': options.cacheControl ?? 'no-cache',
+          'X-Content-Type-Options': 'nosniff'
         }
       }),
       refreshedTokens
@@ -301,14 +347,13 @@ export async function proxyBackendBufferedResponse(
 
     const { upstream: response, refreshedTokens } = result
     const body = await response.arrayBuffer()
-    const contentType = response.headers.get('content-type') || options.defaultContentType || 'application/octet-stream'
+    const secured = getProxiedFileSecurityHeaders(response.headers.get('content-type') || options.defaultContentType)
 
     return attachRefreshedSessionCookies(
       new NextResponse(body, {
         status: 200,
         headers: {
-          'Content-Type': contentType,
-          ...(options.contentDisposition ? { 'Content-Disposition': options.contentDisposition } : {}),
+          ...secured.headers,
           'Cache-Control': options.cacheControl
         }
       }),
