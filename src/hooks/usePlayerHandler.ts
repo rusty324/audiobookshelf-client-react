@@ -644,38 +644,41 @@ export function usePlayerHandler(options: UsePlayerHandlerOptions = {}): UsePlay
     }
   }, [stopSyncInterval])
 
-  const closePlayer = useCallback(async (localOnly = false) => {
-    const savedTime = playerRef.current?.getCurrentTime() ?? currentTimeRef.current
-    stopPlaybackImmediately()
-    // Flush while the session is still open - closeSession ends it. Skip it when
-    // the server already closed the session (localOnly): the events endpoint only
-    // accepts open sessions, so the request would just be rejected.
-    if (!localOnly) flushEvents()
-    await closeSession(localOnly ? undefined : () => savedTime, localOnly)
-    resetEvents()
+  const closePlayer = useCallback(
+    async (localOnly = false) => {
+      const savedTime = playerRef.current?.getCurrentTime() ?? currentTimeRef.current
+      stopPlaybackImmediately()
+      // Flush while the session is still open - closeSession ends it. Skip it when
+      // the server already closed the session (localOnly): the events endpoint only
+      // accepts open sessions, so the request would just be rejected.
+      if (!localOnly) flushEvents()
+      await closeSession(localOnly ? undefined : () => savedTime, localOnly)
+      resetEvents()
 
-    // Reset state
-    setPlayerState(PlayerState.IDLE)
-    currentTimeRef.current = 0
-    bufferedTimeRef.current = 0
-    resetPlayerProgress()
-    setDuration(0)
-    setTranscodePercentReady(1)
-    setSessionId(null)
-    setDisplayTitle(null)
-    setDisplayAuthor(null)
-    setChapters([])
-    setCurrentChapter(null)
-    setNextChapter(null)
-    setPreviousChapter(null)
-    setPlayMethod(null)
-    isHlsTranscodeRef.current = false
-    setIsHlsTranscode(false)
-    audioTracksRef.current = []
-    libraryItemRef.current = null
-    episodeIdRef.current = null
-    playerKindRef.current = 'local'
-  }, [closeSession, stopPlaybackImmediately, flushEvents, resetEvents])
+      // Reset state
+      setPlayerState(PlayerState.IDLE)
+      currentTimeRef.current = 0
+      bufferedTimeRef.current = 0
+      resetPlayerProgress()
+      setDuration(0)
+      setTranscodePercentReady(1)
+      setSessionId(null)
+      setDisplayTitle(null)
+      setDisplayAuthor(null)
+      setChapters([])
+      setCurrentChapter(null)
+      setNextChapter(null)
+      setPreviousChapter(null)
+      setPlayMethod(null)
+      isHlsTranscodeRef.current = false
+      setIsHlsTranscode(false)
+      audioTracksRef.current = []
+      libraryItemRef.current = null
+      episodeIdRef.current = null
+      playerKindRef.current = 'local'
+    },
+    [closeSession, stopPlaybackImmediately, flushEvents, resetEvents]
+  )
 
   // Keep the saved chapter-track preference, but treat it as off when this item has no chapters
   const effectiveSettings = useMemo(() => {
