@@ -35,6 +35,8 @@ export default function PlayerSecondaryToolbar({ controls, className, onPlayback
     t,
     setIsSleepTimerModalOpen,
     setIsChaptersModalOpen,
+    canSetChapterStart,
+    openSetChapterStartModal,
     setIsQueueModalOpen,
     setIsSettingsModalOpen
   } = controls
@@ -108,6 +110,19 @@ export default function PlayerSecondaryToolbar({ controls, className, onPlayback
             ariaLabel={t('LabelViewChapters')}
           >
             format_list_bulleted
+          </IconBtn>
+        </Tooltip>
+      )}
+      {canSetChapterStart && (
+        <Tooltip text={t('LabelSetChapterStart')} position="top" className={tooltipClass}>
+          <IconBtn
+            size="custom"
+            borderless
+            className={mergeClasses('w-9 text-2xl sm:w-10', toolbarButtonClass)}
+            onClick={openSetChapterStartModal}
+            ariaLabel={t('LabelSetChapterStart')}
+          >
+            more_time
           </IconBtn>
         </Tooltip>
       )}
