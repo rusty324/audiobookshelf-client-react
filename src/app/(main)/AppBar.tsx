@@ -9,6 +9,7 @@ import { useAppNavigation } from '@/contexts/AppNavigationContext'
 import { useLibraries } from '@/contexts/LibrariesContext'
 import { useUser } from '@/contexts/UserContext'
 import { useMediaQuery } from '@/hooks/useMediaQuery'
+import { useStandaloneBack } from '@/hooks/useStandaloneBack'
 import { useTypeSafeTranslations } from '@/hooks/useTypeSafeTranslations'
 import { withBasePath } from '@/lib/basePath'
 import { resolveEffectiveLibrary } from '@/lib/libraries'
@@ -33,6 +34,7 @@ export default function AppBar({ libraries, currentLibraryId }: AppBarProps) {
   const pathname = usePathname()
   const isSettingsRoute = pathname.startsWith('/settings')
   const isMobile = useMediaQuery('max-md')
+  const { showBackButton, goBack } = useStandaloneBack()
   const [isSideRailOpen, setIsSideRailOpen] = useState(false)
   const { user, userDefaultLibraryId } = useUser()
   const { setLibraries } = useLibraries()
@@ -91,6 +93,12 @@ export default function AppBar({ libraries, currentLibraryId }: AppBarProps) {
         cy-id="appbar"
         className="box-shadow-appbar safe-px-2 md:safe-px-6 absolute inset-s-0 top-0 bottom-0 z-60 flex h-full w-full min-w-0 items-center justify-start gap-1 py-1 max-md:overflow-x-hidden md:gap-4"
       >
+        {/* Only in the Home Screen app, which has no Safari back button */}
+        {showBackButton && (
+          <IconBtn borderless ariaLabel={t('ButtonBack')} className="shrink-0" onClick={goBack}>
+            arrow_back_ios_new
+          </IconBtn>
+        )}
         {showMobileSideRailToggle && (
           <IconBtn
             borderless
