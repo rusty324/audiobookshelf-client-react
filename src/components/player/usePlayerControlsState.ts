@@ -14,7 +14,7 @@ import { getAutoRewindTarget } from '@/lib/player/sleepTimerUtils'
 export function usePlayerControlsState(playerHandler: PlayerHandler, streamLibraryItem: LibraryItem) {
   const t = useTypeSafeTranslations()
   const { showToast } = useGlobalToast()
-  const { getBookmarksForLibraryItem } = useUser()
+  const { getBookmarksForLibraryItem, userCanUpdate } = useUser()
   const { playerQueueItems } = useMediaContext()
   const {
     handleNext: handleNextChapter,
@@ -31,6 +31,8 @@ export function usePlayerControlsState(playerHandler: PlayerHandler, streamLibra
   const [isSleepTimerModalOpen, setIsSleepTimerModalOpen] = useState(false)
   const [isQueueModalOpen, setIsQueueModalOpen] = useState(false)
   const [bookmarkCurrentTime, setBookmarkCurrentTime] = useState(0)
+  const [isSetChapterStartModalOpen, setIsSetChapterStartModalOpen] = useState(false)
+  const [setChapterStartTime, setSetChapterStartTime] = useState(0)
 
   const { jumpBackward, jumpForward, playPause, seek, pause, getCurrentTime } = playerHandler.controls
   const { nextChapter, previousChapter, currentChapter, playerState, settings } = playerHandler.state
@@ -79,15 +81,28 @@ export function usePlayerControlsState(playerHandler: PlayerHandler, streamLibra
     setIsBookmarksModalOpen(true)
   }, [getCurrentTime])
 
+  // Books with more than one chapter (the first can't move), for users who
+  // may edit chapters
+  const canSetChapterStart = !isPodcast && userCanUpdate && chapters.length > 1
+
+  const openSetChapterStartModal = useCallback(() => {
+    // The time when the button is pressed, not when a chapter is picked:
+    // playback keeps going while the picker is open
+    setSetChapterStartTime(getCurrentTime())
+    setIsSetChapterStartModalOpen(true)
+  }, [getCurrentTime])
+
   const closeAllModals = useCallback(() => {
     setIsSettingsModalOpen(false)
     setIsChaptersModalOpen(false)
     setIsBookmarksModalOpen(false)
     setIsSleepTimerModalOpen(false)
     setIsQueueModalOpen(false)
+    setIsSetChapterStartModalOpen(false)
   }, [])
 
-  const isAnyModalOpen = isSettingsModalOpen || isChaptersModalOpen || isBookmarksModalOpen || isSleepTimerModalOpen || isQueueModalOpen
+  const isAnyModalOpen =
+    isSettingsModalOpen || isChaptersModalOpen || isBookmarksModalOpen || isSleepTimerModalOpen || isQueueModalOpen || isSetChapterStartModalOpen
 
   return {
     playerHandler,
@@ -120,6 +135,11 @@ export function usePlayerControlsState(playerHandler: PlayerHandler, streamLibra
     setIsQueueModalOpen,
     bookmarkCurrentTime,
     openBookmarksModal,
+    canSetChapterStart,
+    isSetChapterStartModalOpen,
+    setIsSetChapterStartModalOpen,
+    setChapterStartTime,
+    openSetChapterStartModal,
     closeAllModals,
     isAnyModalOpen,
     playerQueueItems,

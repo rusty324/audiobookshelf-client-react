@@ -614,6 +614,15 @@ export interface UpdateChaptersResponse {
   updated: boolean
 }
 
+/** POST /api/items/:id/chapters/shift (fork endpoint) */
+export interface ShiftChaptersResponse {
+  chapters: Chapter[]
+  /** The chapters before the move, to save back for undo */
+  previousChapters: Chapter[]
+  /** Seconds the chapter and every later one moved (negative: earlier) */
+  delta: number
+}
+
 export interface OrderedTrackFileData {
   index: number
   filename: string

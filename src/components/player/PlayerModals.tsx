@@ -5,6 +5,7 @@ import BookmarksModal from './BookmarksModal'
 import ChaptersModal from './ChaptersModal'
 import PlayerSettingsModal from './PlayerSettingsModal'
 import QueueItemsModal from './QueueItemsModal'
+import SetChapterStartModal from './SetChapterStartModal'
 import SleepTimerModal from './SleepTimerModal'
 import type { PlayerControlsState } from './usePlayerControlsState'
 
@@ -31,6 +32,10 @@ export default function PlayerModals({ controls }: PlayerModalsProps) {
     setIsSleepTimerModalOpen,
     isQueueModalOpen,
     setIsQueueModalOpen,
+    canSetChapterStart,
+    isSetChapterStartModalOpen,
+    setIsSetChapterStartModalOpen,
+    setChapterStartTime,
     sleepTimer
   } = controls
 
@@ -85,6 +90,17 @@ export default function PlayerModals({ controls }: PlayerModalsProps) {
         autoRewindAmount={settings.sleepTimerAutoRewindAmount}
         onAutoRewindAmountChange={(value) => updateSettings({ sleepTimerAutoRewindAmount: value })}
       />
+      {canSetChapterStart && (
+        <SetChapterStartModal
+          isOpen={isSetChapterStartModalOpen}
+          libraryItemId={libraryItemId}
+          chapters={chapters}
+          currentChapter={playerHandler.state.currentChapter}
+          capturedTime={setChapterStartTime}
+          zIndexClass={PLAYER_OVERLAY_Z_CLASS}
+          onClose={() => setIsSetChapterStartModalOpen(false)}
+        />
+      )}
       <QueueItemsModal isOpen={isQueueModalOpen} zIndexClass={PLAYER_OVERLAY_Z_CLASS} onClose={() => setIsQueueModalOpen(false)} />
     </>
   )
