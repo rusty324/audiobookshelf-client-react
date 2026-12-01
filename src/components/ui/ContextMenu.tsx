@@ -130,6 +130,9 @@ export default function ContextMenu<T = string>({
   const [isOverParentIndex, setIsOverParentIndex] = useState(-1)
   // Track whether the submenu is open on the left or right side of the parent
   const [openSubmenuLeft, setOpenSubmenuLeft] = useState(false)
+  // Horizontal nudge (px) that keeps a submenu on screen when neither side has room for it (phones)
+  const [submenuShift, setSubmenuShift] = useState(0)
+  const submenuShiftRef = useRef(0)
   const submenuWidth = useMemo(() => (autoWidth ? undefined : menuWidth), [autoWidth, menuWidth])
   // Track the actual width of the menu
   const [menuActualWidth, setMenuActualWidth] = useState(menuWidth)
@@ -193,16 +196,39 @@ export default function ContextMenu<T = string>({
     const actualWidth = autoWidth ? boundingRect.width : menuWidth
     setMenuActualWidth(actualWidth)
 
+    const margin = 4
+    const applyShift = (shift: number) => {
+      submenuShiftRef.current = shift
+      setSubmenuShift(shift)
+    }
+
     // Submenu width isn't known until it opens (autoWidth tools items can be wider than the parent menu)
     const submenuEl = ref.current.querySelector<HTMLElement>('[role="menu"]')
     if (submenuEl) {
-      if (submenuEl.getBoundingClientRect().right > window.innerWidth - 4) setOpenSubmenuLeft(true)
+      // Where it sits before any nudge
+      const rect = submenuEl.getBoundingClientRect()
+      const left = rect.left - submenuShiftRef.current
+      const right = rect.right - submenuShiftRef.current
+      if (!openSubmenuLeft && right > window.innerWidth - margin) {
+        const spaceLeft = boundingRect.left
+        const spaceRight = window.innerWidth - boundingRect.right
+        // Flip to the left if it fits there, or if the left simply has more room
+        if (spaceLeft - rect.width >= margin || spaceLeft > spaceRight) {
+          setOpenSubmenuLeft(true)
+          return // measured again once it renders on the left
+        }
+      }
+      // Neither side has room (a phone): slide it back on screen, over the parent menu
+      if (left < margin) applyShift(margin - left)
+      else if (right > window.innerWidth - margin) applyShift(window.innerWidth - margin - right)
+      else applyShift(0)
       return
     }
 
+    applyShift(0)
     setOpenSubmenuLeft(window.innerWidth - boundingRect.right < (submenuWidth || actualWidth) + 5)
     // x/y: floating-ui resolves position asynchronously; remeasure after the menu leaves 0,0
-  }, [isOpen, openSubmenuIndex, menuWidth, autoWidth, submenuWidth, ref, x, y])
+  }, [isOpen, openSubmenuIndex, openSubmenuLeft, menuWidth, autoWidth, submenuWidth, ref, x, y])
 
   const menuItems = items.map((item, index) =>
     item.subitems ? (
@@ -246,7 +272,10 @@ export default function ContextMenu<T = string>({
             style={{
               // Pin to the parent edge so a wide submenu can't extend past the side it opened on
               ...(openSubmenuLeft ? { right: 'calc(100% - 1px)', left: 'auto' } : { left: `${menuActualWidth - 0.5}px` }),
-              top: `${index * 28}px`, // index * (text-xs line-height + py-1.5)
+              // index * (text-xs line-height + py-1.5); a nudged submenu covers part of the parent menu,
+              // so it drops one row to leave its own item visible to tap closed
+              top: `${(index + (submenuShift ? 1 : 0)) * 28}px`,
+              ...(submenuShift ? { transform: `translateX(${submenuShift}px)` } : {}),
               ...(autoWidth ? { minWidth: `${menuWidth}px` } : { width: `${submenuWidth}px` })
             }}
           >
