@@ -18,11 +18,14 @@ import { type ReactNode, useCallback, useEffect, useMemo, useState } from 'react
 
 const MB = 1024 * 1024
 
-type Preset = 'chapters' | 'audio-cd' | 'data-cd' | 'one-hour' | 'two-hours' | 'custom'
+type Preset = 'chapters' | 'stories' | 'chapters-by-story' | 'audio-cd' | 'data-cd' | 'one-hour' | 'two-hours' | 'custom'
 
 /** What each preset splits by, and whether it ends files on chapters by default */
-const PRESETS: Record<Exclude<Preset, 'custom'>, { mode: SplitMode; value: number | null; snap: boolean }> = {
+const PRESETS: Record<Exclude<Preset, 'custom'>, { mode: SplitMode; value: number | null; snap: boolean; groupByStory?: boolean }> = {
   chapters: { mode: 'chapters', value: null, snap: false },
+  // Anthologies only
+  stories: { mode: 'stories', value: null, snap: false },
+  'chapters-by-story': { mode: 'chapters', value: null, snap: false, groupByStory: true },
   'audio-cd': { mode: 'duration', value: 80 * 60, snap: true },
   'data-cd': { mode: 'size', value: 700 * MB, snap: true },
   'one-hour': { mode: 'duration', value: 60 * 60, snap: true },
@@ -86,6 +89,7 @@ export default function SplitAudiobookPanel({ libraryItemId }: SplitAudiobookPan
   const [mergeMatter, setMergeMatter] = useState(true)
   const [mergeShortChapters, setMergeShortChapters] = useState(true)
   const [unsplittableReason, setUnsplittableReason] = useState<string | null>(null)
+  const [storyCount, setStoryCount] = useState(0)
   const [parts, setParts] = useState<SplitPlanPart[] | null>(null)
   const [planError, setPlanError] = useState<string | null>(null)
   const [splits, setSplits] = useState<SplitManifest[]>([])
@@ -108,13 +112,17 @@ export default function SplitAudiobookPanel({ libraryItemId }: SplitAudiobookPan
     else if (customMode === 'duration') value = Number(customValue) * 60
     else if (customMode === 'size') value = Math.round(Number(customValue) * MB)
     else if (customMode === 'count') value = Number(customValue)
-    return { mode, value, snapToChapters, mergeMatter, mergeShortChapters }
+    const groupByStory = preset !== 'custom' && !!PRESETS[preset].groupByStory
+    return { mode, value, snapToChapters, mergeMatter, mergeShortChapters, groupByStory }
   }, [preset, customMode, customValue, mode, snapToChapters, mergeMatter, mergeShortChapters])
+  // Chapter and story splits merge matter and short chapters; the others can end on chapters
+  const usesMergeToggles = mode === 'chapters' || mode === 'stories'
 
   const loadSplits = useCallback(async () => {
     try {
       const data = await getItemSplitsAction(libraryItemId)
       setUnsplittableReason(data.unsplittableReason)
+      setStoryCount(data.storyCount || 0)
       setSplits(data.splits)
     } catch (error) {
       console.error('Failed to load splits', error)
@@ -194,8 +202,15 @@ export default function SplitAudiobookPanel({ libraryItemId }: SplitAudiobookPan
     }
   }
 
+  const storyPresets = storyCount
+    ? [
+        { value: 'stories', text: t('LabelSplitPresetStories') },
+        { value: 'chapters-by-story', text: t('LabelSplitPresetChaptersByStory') }
+      ]
+    : []
   const presetItems = [
     { value: 'chapters', text: t('LabelSplitPresetChapters') },
+    ...storyPresets,
     { value: 'audio-cd', text: t('LabelSplitPresetAudioCd') },
     { value: 'data-cd', text: t('LabelSplitPresetDataCd') },
     { value: 'one-hour', text: t('LabelSplitPresetOneHour') },
@@ -206,7 +221,8 @@ export default function SplitAudiobookPanel({ libraryItemId }: SplitAudiobookPan
     { value: 'count', text: t('LabelSplitModeCount') },
     { value: 'duration', text: t('LabelSplitModeDuration') },
     { value: 'size', text: t('LabelSplitModeSize') },
-    { value: 'chapters', text: t('LabelSplitPresetChapters') }
+    { value: 'chapters', text: t('LabelSplitPresetChapters') },
+    ...(storyCount ? [{ value: 'stories', text: t('LabelSplitPresetStories') }] : [])
   ]
 
   return (
@@ -256,7 +272,7 @@ export default function SplitAudiobookPanel({ libraryItemId }: SplitAudiobookPan
           </div>
 
           <div className="mt-4 mb-4 space-y-3">
-            {mode === 'chapters' ? (
+            {usesMergeToggles ? (
               <>
                 <Toggle
                   value={mergeMatter}
@@ -364,6 +380,7 @@ export default function SplitAudiobookPanel({ libraryItemId }: SplitAudiobookPan
       <div className="mt-4">
         <InfoNote>{t('MessageSplitLibraryUnchanged')}</InfoNote>
         <InfoNote>{t('MessageSplitKeptForAWeek')}</InfoNote>
+        <InfoNote>{t('MessageSplitReadme')}</InfoNote>
         <InfoNote>{t('MessageSplitDiskSpace')}</InfoNote>
       </div>
     </div>
