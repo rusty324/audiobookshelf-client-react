@@ -99,7 +99,11 @@ import {
   User,
   UserAccountPayload,
   UserLoginResponse,
-  UserYearStats
+  UserYearStats,
+  ItemSplitsResponse,
+  SplitOptions,
+  SplitPlanResponse,
+  Task
 } from '../types/api'
 
 import { ApiError, NetworkError, UnauthorizedError } from './apiErrors'
@@ -1425,6 +1429,41 @@ export async function cancelM4bEncode(libraryItemId: string): Promise<void> {
   return apiRequest<void>(`/api/tools/item/${libraryItemId}/encode-m4b`, {
     method: 'DELETE'
   })
+}
+
+/**
+ * Fork: whether the item can be split, its running split, and its zips ready to download
+ */
+export async function getItemSplits(libraryItemId: string): Promise<ItemSplitsResponse> {
+  return apiRequest<ItemSplitsResponse>(`/api/tools/item/${libraryItemId}/splits`)
+}
+
+/**
+ * Fork: where a split would cut, without cutting anything
+ */
+export async function planSplit(libraryItemId: string, options: SplitOptions): Promise<SplitPlanResponse> {
+  return apiRequest<SplitPlanResponse>(`/api/tools/item/${libraryItemId}/split/plan`, { method: 'POST', body: JSON.stringify(options) })
+}
+
+/**
+ * Fork: start splitting the item into a zip of smaller m4b files
+ */
+export async function startSplit(libraryItemId: string, options: SplitOptions): Promise<{ task: Task }> {
+  return apiRequest<{ task: Task }>(`/api/tools/item/${libraryItemId}/split`, { method: 'POST', body: JSON.stringify(options) })
+}
+
+/**
+ * Fork: cancel the item's running split
+ */
+export async function cancelSplit(libraryItemId: string): Promise<void> {
+  return apiRequest<void>(`/api/tools/item/${libraryItemId}/split`, { method: 'DELETE' })
+}
+
+/**
+ * Fork: delete a split's zip before it expires
+ */
+export async function deleteSplit(splitId: string): Promise<void> {
+  return apiRequest<void>(`/api/tools/splits/${splitId}`, { method: 'DELETE' })
 }
 
 /**
