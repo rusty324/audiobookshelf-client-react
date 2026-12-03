@@ -16,6 +16,7 @@ import {
   clampBulkChapterCount,
   computeChapterEnds,
   computeHasChanges,
+  createChapterClientKey,
   detectBulkChapterPattern,
   hasNonPlaceholderChapters,
   initChapters,
@@ -34,6 +35,7 @@ import {
   type ChapterMatchDebug,
   type EditableChapter
 } from '@/lib/chapters/chapterEditorUtils'
+import { chaptersFromCsv } from '@/lib/chapters/chapterCsv'
 import { SHOW_CHAPTER_MATCH_DEBUG } from '@/lib/chapters/chapterMatching'
 import type { AudibleChapterSearchResult, BookLibraryItem, Chapter, PodcastLibraryItem } from '@/types/api'
 import { useCallback, useEffect, useMemo, useRef, useState, useTransition, type ReactNode } from 'react'
@@ -386,6 +388,28 @@ export function useChapterEditor({ initialLibraryItem, onItemUpdated }: UseChapt
     replaceChapterList(mergeResult.chapters.length ? mergeResult.chapters : initChapters([], mediaDuration))
   }, [clearLookupUi, cloneMatchBaseline, discardFocusedChapterFields, mediaDuration, preview, replaceChapterList, tracks])
 
+  /**
+   * Fork: replace the editor's chapters with a CSV file's. Nothing is saved until Save,
+   * and problem rows show the editor's usual errors.
+   */
+  const handleImportChaptersCsv = useCallback(
+    (text: string) => {
+      const result = chaptersFromCsv(text, { duration: mediaDuration })
+      if ('error' in result) {
+        showToast(t('ToastChaptersCsvImportFailed', { 0: result.error }), { type: 'error' })
+        return
+      }
+      discardFocusedChapterFields()
+      preview.destroyAudioEl()
+      clearLookupUi()
+      setSelectedKeys(new Set())
+      setChapterMatchDebugActive(false)
+      replaceChapterList(result.chapters.map((chapter, id) => ({ ...chapter, id, error: null, clientKey: createChapterClientKey() })))
+      showToast(t('ToastChaptersCsvImported', { 0: result.chapters.length }), { type: 'success' })
+    },
+    [clearLookupUi, discardFocusedChapterFields, mediaDuration, preview, replaceChapterList, showToast, t]
+  )
+
   const setBulkChapterCount = useCallback((count: number) => {
     setBulkChapterCountState(clampBulkChapterCount(count))
   }, [])
@@ -502,6 +526,7 @@ export function useChapterEditor({ initialLibraryItem, onItemUpdated }: UseChapt
     handleToggleAllChaptersSelected,
     handleRemoveSelected,
     handleSetChaptersFromTracks,
+    handleImportChaptersCsv,
     setConfirmState,
     handleSave,
     handleAddChapterFromInput,

@@ -12,6 +12,7 @@ import { ShiftTimesFields } from '@/components/widgets/chapters-edit/ShiftTimesP
 import { useChapterEditor } from '@/hooks/useChapterEditor'
 import { useTypeSafeTranslations } from '@/hooks/useTypeSafeTranslations'
 import { blurActiveChapterEditorField } from '@/lib/chapterEditorFocus'
+import { chaptersCsvFilename, chaptersToCsv } from '@/lib/chapters/chapterCsv'
 import { secondsToTimestamp } from '@/lib/datefns'
 import { formatDuration } from '@/lib/formatDuration'
 import { mergeClasses } from '@/lib/merge-classes'
@@ -121,6 +122,7 @@ function ChaptersEditContent({ libraryItem, closeRequestRef, onPendingChange, on
     handleToggleAllChaptersSelected,
     handleRemoveSelected,
     handleSetChaptersFromTracks,
+    handleImportChaptersCsv,
     setConfirmState,
     handleSave,
     handleAddChapterFromInput,
@@ -235,6 +237,30 @@ function ChaptersEditContent({ libraryItem, closeRequestRef, onPendingChange, on
     requestConfirmIfDirty(handleSetChaptersFromTracks)
   }, [handleSetChaptersFromTracks, requestConfirmIfDirty])
 
+  // Fork: chapters as CSV. Export takes what is in the editor, saved or not.
+  const csvInputRef = useRef<HTMLInputElement>(null)
+  const handleExportChaptersCsv = useCallback(() => {
+    const blob = new Blob([chaptersToCsv(newChapters, mediaDuration)], { type: 'text/csv;charset=utf-8' })
+    const url = URL.createObjectURL(blob)
+    const link = document.createElement('a')
+    link.href = url
+    link.download = chaptersCsvFilename(media.metadata.title)
+    document.body.appendChild(link)
+    link.click()
+    link.remove()
+    setTimeout(() => URL.revokeObjectURL(url), 1000)
+  }, [media.metadata.title, mediaDuration, newChapters])
+  const handleChaptersCsvFile = useCallback(
+    async (event: React.ChangeEvent<HTMLInputElement>) => {
+      const file = event.target.files?.[0]
+      event.target.value = '' // so the same file can be chosen again
+      if (!file) return
+      const text = await file.text()
+      requestConfirmIfDirty(() => handleImportChaptersCsv(text))
+    },
+    [handleImportChaptersCsv, requestConfirmIfDirty]
+  )
+
   return (
     <>
       <div className="flex h-full min-h-0 w-full flex-col overflow-hidden rounded-lg" aria-busy={isPending || undefined}>
@@ -257,6 +283,16 @@ function ChaptersEditContent({ libraryItem, closeRequestRef, onPendingChange, on
                     {t('ButtonSetChaptersFromTracks')}
                   </Btn>
                   <HelpTooltipIcon text={t('MessageSetChaptersFromTracksDescription')} />
+                </div>
+                <div className="flex shrink-0 items-center gap-1">
+                  <Btn size="small" onClick={handleExportChaptersCsv}>
+                    {t('ButtonExportCsv')}
+                  </Btn>
+                  <Btn size="small" onClick={() => csvInputRef.current?.click()}>
+                    {t('ButtonImportCsv')}
+                  </Btn>
+                  <HelpTooltipIcon text={t('MessageChaptersCsvHelp')} />
+                  <input ref={csvInputRef} type="file" accept=".csv,.tsv,.txt,text/csv,text/plain" className="hidden" onChange={handleChaptersCsvFile} />
                 </div>
               </div>
             </div>
