@@ -10,7 +10,7 @@ import type { BookLibraryItem, M4bEncodeOptions, MetadataObject, PodcastLibraryI
 import { useRouter, useSearchParams } from 'next/navigation'
 import { useCallback, useEffect, useMemo, useState, useTransition } from 'react'
 
-export type AudiobookTool = 'embed' | 'm4b'
+export type AudiobookTool = 'embed' | 'm4b' | 'split'
 
 interface UseAudiobookToolsOptions {
   initialLibraryItem: BookLibraryItem
@@ -49,9 +49,12 @@ export function useAudiobookTools({ initialLibraryItem }: UseAudiobookToolsOptio
   const itemPath = `/library/${libraryItem.libraryId}/item/${libraryItemId}`
   const toolsBasePath = `${itemPath}/tools`
 
-  const selectedTool: AudiobookTool = searchParams.get('tool') === 'm4b' ? 'm4b' : 'embed'
+  const toolParam = searchParams.get('tool')
+  const selectedTool: AudiobookTool = toolParam === 'm4b' || toolParam === 'split' ? toolParam : 'embed'
   const isEmbedTool = selectedTool === 'embed'
   const isM4BTool = selectedTool === 'm4b'
+  // Fork: split into smaller files
+  const isSplitTool = selectedTool === 'split'
 
   const media = libraryItem.media
   const mediaMetadata = media.metadata
@@ -189,7 +192,8 @@ export function useAudiobookTools({ initialLibraryItem }: UseAudiobookToolsOptio
   const toolDropdownItems = useMemo(
     () => [
       { text: t('LabelToolsEmbedMetadata'), value: 'embed' as const },
-      { text: t('LabelToolsM4bEncoder'), value: 'm4b' as const }
+      { text: t('LabelToolsM4bEncoder'), value: 'm4b' as const },
+      { text: t('LabelToolsSplitAudiobook'), value: 'split' as const }
     ],
     [t]
   )
@@ -206,6 +210,7 @@ export function useAudiobookTools({ initialLibraryItem }: UseAudiobookToolsOptio
     selectedTool,
     isEmbedTool,
     isM4BTool,
+    isSplitTool,
     toolDropdownItems,
     setSelectedTool,
     shouldBackupAudioFiles,
