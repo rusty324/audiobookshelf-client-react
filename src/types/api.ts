@@ -2148,3 +2148,60 @@ export interface SeriesReadingOrderResponse {
   /** Whether any anthology story is placed in the series; without one, the book grid already shows the order. */
   hasStories: boolean
 }
+
+// Fork: split a single-file audiobook into a zip of smaller m4b files
+
+export type SplitMode = 'count' | 'duration' | 'size' | 'chapters' | 'stories'
+
+export interface SplitOptions {
+  mode: SplitMode
+  /** Number of files, seconds, or bytes, depending on mode; unused for chapters */
+  value: number | null
+  snapToChapters: boolean
+  /** Chapters mode: front/end matter stays with the first/last real chapter */
+  mergeMatter: boolean
+  /** Chapters mode: chapters under 30 s stay with the next one */
+  mergeShortChapters: boolean
+  /** Chapters mode: files never span two anthology stories, and sit in a folder per story */
+  groupByStory: boolean
+}
+
+export interface SplitPlanPart {
+  index: number
+  start: number
+  end: number
+  duration: number
+  estimatedSize: number
+  /** Longest chapter in the file (or its story in stories mode), which names it */
+  title: string
+  /** Anthology story the file belongs to */
+  story: string | null
+  chapters: string[]
+}
+
+export type SplitPlanResponse = { parts: SplitPlanPart[] } | { error: string }
+
+export interface SplitManifest {
+  id: string
+  libraryItemId: string
+  title: string
+  createdAt: number
+  expiresAt: number
+  options: SplitOptions
+  /** How it was split, in words */
+  description: string
+  /** filename is the path inside the zip */
+  parts: { filename: string; start: number; end: number; duration: number; size: number; story: string | null }[]
+  zipFilename: string
+  zipSize: number
+}
+
+export interface ItemSplitsResponse {
+  /** Why the book can't be split, or null */
+  unsplittableReason: string | null
+  runningTask: Task | null
+  /** Anthology stories in the book; the story presets are offered when there are any */
+  storyCount: number
+  /** Zips ready to download, newest first */
+  splits: SplitManifest[]
+}

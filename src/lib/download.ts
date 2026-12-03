@@ -44,3 +44,8 @@ export function downloadLibraryItems(libraryId: string, libraryItemIds: string[]
   if (!libraryItemIds.length) return
   downloadByUrl(`/internal-api/libraries/${libraryId}/download?ids=${encodeURIComponent(libraryItemIds.join(','))}`)
 }
+
+/** Fork: the zip of a split audiobook */
+export function downloadSplit(splitId: string, filename?: string) {
+  downloadByUrl(`/internal-api/tools/splits/${encodeURIComponent(splitId)}/download`, { filename })
+}
