@@ -38,8 +38,6 @@ export default function LibraryFilesTable({ libraryItem, keepOpen = false, inMod
 
   const { downloadFile, showMoreInfo, audioFileToShow, closeMoreInfo } = useLibraryFileActions(libraryItem.id)
 
-  const canDownloadItem = !libraryItem.isMissing && !libraryItem.isInvalid
-
   const files = useMemo<LibraryFile[]>(() => libraryItem.libraryFiles || [], [libraryItem.libraryFiles])
 
   const audioFiles = useMemo<AudioFile[]>(() => {
@@ -133,7 +131,10 @@ export default function LibraryFilesTable({ libraryItem, keepOpen = false, inMod
         label: '',
         accessor: (row: LibraryFileWithAudio) => {
           const items: ContextMenuDropdownItem[] = []
-          if (userCanDownload && canDownloadItem) items.push({ text: t('LabelDownload'), action: 'download' })
+          // Offered on Missing items too (as in the Vue client): an item can be flagged Missing while its
+          // files are still on disk, e.g. an author folder that a stray audio file turned into a book.
+          // A file that is really gone fails with the server's "File not found".
+          if (userCanDownload) items.push({ text: t('LabelDownload'), action: 'download' })
           if (userCanDelete) items.push({ text: t('ButtonDelete'), action: 'delete' })
           if (userIsAdminOrUp && row.audioFile && !inModal) items.push({ text: t('LabelMoreInfo'), action: 'more' })
 
@@ -159,7 +160,7 @@ export default function LibraryFilesTable({ libraryItem, keepOpen = false, inMod
         cellClassName: 'w-11 min-w-11 py-1 text-center align-middle'
       }
     ],
-    [t, showFullPath, userCanDownload, canDownloadItem, userCanDelete, userIsAdminOrUp, inModal, handleDeleteFile, downloadFile, showMoreInfo]
+    [t, showFullPath, userCanDownload, userCanDelete, userIsAdminOrUp, inModal, handleDeleteFile, downloadFile, showMoreInfo]
   )
 
   const headerActions = useMemo(() => {
