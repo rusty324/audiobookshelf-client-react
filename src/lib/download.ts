@@ -40,9 +40,32 @@ export function downloadLibraryOpml(libraryId: string) {
   downloadByUrl(`/internal-api/libraries/${libraryId}/opml`, { openInNewTab: true })
 }
 
+/** Upper bound on books/podcasts in `GET /internal-api/libraries/:id/download?ids=...` (URL length limit). */
+export const MAX_BATCH_DOWNLOAD_LIBRARY_ITEMS = 40
+
 export function downloadLibraryItems(libraryId: string, libraryItemIds: string[]) {
-  if (!libraryItemIds.length) return
+  if (!libraryItemIds.length || libraryItemIds.length > MAX_BATCH_DOWNLOAD_LIBRARY_ITEMS) return
   downloadByUrl(`/internal-api/libraries/${libraryId}/download?ids=${encodeURIComponent(libraryItemIds.join(','))}`)
+}
+
+export function downloadPodcastEpisodes(episodes: { libraryItemId: string; episodeId: string }[]) {
+  if (!episodes.length) return
+  const form = document.createElement('form')
+  form.method = 'POST'
+  form.action = withBasePath('/internal-api/podcasts/episodes/download')
+  form.style.display = 'none'
+
+  const input = document.createElement('input')
+  input.type = 'hidden'
+  input.name = 'episodes'
+  input.value = JSON.stringify(episodes)
+  form.appendChild(input)
+
+  document.body.appendChild(form)
+  form.submit()
+  setTimeout(() => {
+    form.remove()
+  })
 }
 
 /** Fork: the zip of a split audiobook */

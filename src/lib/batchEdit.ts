@@ -1,8 +1,10 @@
-import { updatePodcastEpisodeAction } from '@/app/actions/mediaActions'
 import type { SelectedMediaItem, SelectionKind } from '@/lib/selectedMediaItem'
-import type { BookLibraryItem, BookMetadata, LibraryItem, PodcastLibraryItem, PodcastMetadata, UpdatePodcastEpisodePayload } from '@/types/api'
+import type { BookLibraryItem, BookMetadata, LibraryItem, PodcastLibraryItem, PodcastMetadata } from '@/types/api'
 
 const BATCH_EDIT_SESSION_KEY = 'abs_batch_edit_session'
+
+/** Upper bound on items opened in `/library/[library]/batch` (unvirtualized forms + book `batch/get` payload). */
+export const MAX_BATCH_EDIT_ITEMS = 200
 
 export interface BatchEditSession {
   libraryId: string
@@ -11,18 +13,25 @@ export interface BatchEditSession {
   returnPath: string
 }
 
-export function writeBatchEditSession(session: BatchEditSession): void {
-  if (typeof window === 'undefined') return
-  sessionStorage.setItem(BATCH_EDIT_SESSION_KEY, JSON.stringify(session))
+export function writeBatchEditSession(session: BatchEditSession): boolean {
+  if (typeof window === 'undefined') return false
+  if (session.items.length === 0 || session.items.length > MAX_BATCH_EDIT_ITEMS) return false
+  try {
+    sessionStorage.setItem(BATCH_EDIT_SESSION_KEY, JSON.stringify(session))
+    return true
+  } catch (error) {
+    console.error('Failed to persist batch edit session', error)
+    return false
+  }
 }
 
 export function readBatchEditSession(): BatchEditSession | null {
   if (typeof window === 'undefined') return null
-  const raw = sessionStorage.getItem(BATCH_EDIT_SESSION_KEY)
-  if (!raw) return null
   try {
+    const raw = sessionStorage.getItem(BATCH_EDIT_SESSION_KEY)
+    if (!raw) return null
     const parsed = JSON.parse(raw) as BatchEditSession
-    if (!parsed.libraryId || !parsed.selectionKind || !Array.isArray(parsed.items) || parsed.items.length === 0) {
+    if (!parsed.libraryId || !parsed.selectionKind || !Array.isArray(parsed.items) || parsed.items.length === 0 || parsed.items.length > MAX_BATCH_EDIT_ITEMS) {
       return null
     }
     return parsed
@@ -33,7 +42,11 @@ export function readBatchEditSession(): BatchEditSession | null {
 
 export function clearBatchEditSession(): void {
   if (typeof window === 'undefined') return
-  sessionStorage.removeItem(BATCH_EDIT_SESSION_KEY)
+  try {
+    sessionStorage.removeItem(BATCH_EDIT_SESSION_KEY)
+  } catch {
+    // Ignore storage access errors
+  }
 }
 
 /** Deep-clone a library item so batch edit forms are isolated from fetched data. */
@@ -71,20 +84,4 @@ export function cloneLibraryItemForBatchEdit(libraryItem: LibraryItem): LibraryI
   }
 
   return copy
-}
-
-export interface EpisodeBatchUpdate {
-  libraryItemId: string
-  episodeId: string
-  payload: UpdatePodcastEpisodePayload
-}
-
-/** Save episode batch updates one at a time. Replace with server batch endpoint when available. */
-export async function saveEpisodeBatchSequential(updates: EpisodeBatchUpdate[]): Promise<number> {
-  let count = 0
-  for (const { libraryItemId, episodeId, payload } of updates) {
-    await updatePodcastEpisodeAction(libraryItemId, episodeId, payload)
-    count++
-  }
-  return count
 }
