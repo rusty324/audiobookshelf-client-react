@@ -12,32 +12,14 @@ import { useUser } from '@/contexts/UserContext'
 import { type AppBarBatchActionId, useAppBarBatchActions } from '@/hooks/useAppBarBatchActions'
 import { useMediaQuery } from '@/hooks/useMediaQuery'
 import { useTypeSafeTranslations } from '@/hooks/useTypeSafeTranslations'
+import { MAX_BATCH_EDIT_ITEMS } from '@/lib/batchEdit'
+import { MAX_BATCH_PLAY_ITEMS } from '@/lib/batchSelection/selectionPlayback'
+import { MAX_BATCH_DOWNLOAD_LIBRARY_ITEMS } from '@/lib/download'
 import { getSelectionCountMessageKey, type SelectedMediaItem, type SelectionKind } from '@/lib/selectedMediaItem'
-import type { MediaProgress } from '@/types/api'
 import { useMemo } from 'react'
 
 const countBadgeClasses = 'flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-white/10 md:hidden'
 const EMPTY_SELECTED_ITEMS: readonly SelectedMediaItem[] = []
-
-function findProgressForSelectedItem(item: SelectedMediaItem, progressList: readonly MediaProgress[]): MediaProgress | undefined {
-  if (item.episodeId) {
-    return progressList.find((p) => (p.mediaItemId ?? p.episodeId) === item.episodeId)
-  }
-  return progressList.find((p) => p.libraryItemId === item.libraryItemId && !p.episodeId)
-}
-
-function useSelectionBatchState(selectedItems: readonly SelectedMediaItem[], mediaProgress: readonly MediaProgress[]) {
-  return useMemo(() => {
-    const allPlayable = selectedItems.length > 0 && selectedItems.every((item) => item.hasTracks)
-    const allFinished =
-      selectedItems.length > 0 &&
-      selectedItems.every((item) => {
-        const progress = findProgressForSelectedItem(item, mediaProgress)
-        return Boolean(progress?.isFinished)
-      })
-    return { allPlayable, allFinished }
-  }, [selectedItems, mediaProgress])
-}
 
 function useLibraryItemAdminMenuItems(
   selectionKind: SelectionKind,
@@ -59,8 +41,14 @@ function useLibraryItemAdminMenuItems(
 
     items.push({ text: t('ButtonReScan'), action: 'rescan' })
 
-    if (userCanDownload && selectedCount <= 40) {
-      items.push({ text: t('LabelDownload'), action: 'download' })
+    if (userCanDownload) {
+      const downloadLimitExceeded = selectedCount > MAX_BATCH_DOWNLOAD_LIBRARY_ITEMS
+      items.push({
+        text: t('LabelDownload'),
+        action: 'download',
+        disabled: downloadLimitExceeded,
+        tooltip: downloadLimitExceeded ? t('MessageBatchDownloadLimitExceeded', { 0: MAX_BATCH_DOWNLOAD_LIBRARY_ITEMS }) : undefined
+      })
     }
 
     return items
@@ -80,13 +68,18 @@ function useEpisodeBatchMenuItems(userCanDownload: boolean): ContextMenuDropdown
 export default function AppBarSelectionOverlay({ libraryId }: { libraryId?: string }) {
   const t = useTypeSafeTranslations()
   const selection = useBookshelfSelectionOptional()
-  const { user, userCanUpdate, userCanDelete, userCanDownload, userIsAdminOrUp } = useUser()
+  const { userMediaProgress, userCanUpdate, userCanDelete, userCanDownload, userIsAdminOrUp } = useUser()
   const selectedItems = selection?.selectedItems ?? EMPTY_SELECTED_ITEMS
   const selectionKind = selection?.selectionKind ?? null
   const clearSelection = selection?.clearSelection
   const isMobile = useMediaQuery('max-md')
 
-  const { allPlayable, allFinished } = useSelectionBatchState(selectedItems, user.mediaProgress)
+  const { allPlayable, allFinished } = useMemo(() => {
+    if (selectedItems.length === 0) return { allPlayable: false, allFinished: false }
+    const allPlayable = selectedItems.every((item) => item.hasTracks)
+    const allFinished = selectedItems.every((item) => Boolean(userMediaProgress.getForLibraryItem(item.libraryItemId, item.episodeId)?.isFinished))
+    return { allPlayable, allFinished }
+  }, [userMediaProgress, selectedItems])
 
   const { onBatchAction, processing, confirmState, closeConfirm, modalsProps } = useAppBarBatchActions({
     selectedItems,
@@ -139,8 +132,12 @@ export default function AppBarSelectionOverlay({ libraryId }: { libraryId?: stri
   const selectionLabel = t(getSelectionCountMessageKey(selectionKind), { count: selectedItems.length })
 
   const showPlay = (selectionKind === 'book' || selectionKind === 'episode') && allPlayable
+  const playLimitExceeded = selectedItems.length > MAX_BATCH_PLAY_ITEMS
+  const playTooltip = playLimitExceeded ? t('MessageBatchPlayLimitExceeded', { 0: MAX_BATCH_PLAY_ITEMS }) : t('ButtonPlay')
   const showMarkFinished = selectionKind === 'book' || selectionKind === 'episode'
   const showBatchEdit = userCanUpdate
+  const batchEditLimitExceeded = selectedItems.length > MAX_BATCH_EDIT_ITEMS
+  const batchEditTooltip = batchEditLimitExceeded ? t('MessageBatchEditLimitExceeded', { 0: MAX_BATCH_EDIT_ITEMS }) : t('LabelEdit')
   const showDelete = userCanDelete
   const controlsDisabled = processing
 
@@ -157,13 +154,13 @@ export default function AppBarSelectionOverlay({ libraryId }: { libraryId?: stri
 
         <div className="flex items-center gap-1 md:gap-2">
           {showPlay && (
-            <Tooltip text={t('ButtonPlay')} position="bottom">
+            <Tooltip text={playTooltip} position="bottom">
               <Btn
                 color="bg-success text-success-foreground"
                 size="small"
                 className="h-9 w-9 items-center px-0 sm:w-auto sm:px-4"
-                ariaLabel={t('ButtonPlay')}
-                disabled={controlsDisabled}
+                ariaLabel={playTooltip}
+                disabled={controlsDisabled || playLimitExceeded}
                 onClick={() => handleBatchAction('play')}
               >
                 <span className="material-symbols fill text-2xl sm:-ms-2 sm:pe-1" aria-hidden>
@@ -197,11 +194,11 @@ export default function AppBarSelectionOverlay({ libraryId }: { libraryId?: stri
           )}
 
           {showBatchEdit && (
-            <Tooltip text={t('LabelEdit')} position="bottom">
+            <Tooltip text={batchEditTooltip} position="bottom">
               <IconBtn
                 size="small"
-                ariaLabel={t('LabelEdit')}
-                disabled={controlsDisabled}
+                ariaLabel={batchEditTooltip}
+                disabled={controlsDisabled || batchEditLimitExceeded}
                 onClick={() => handleBatchAction('batch-edit')}
                 className="bg-warning text-white"
               >

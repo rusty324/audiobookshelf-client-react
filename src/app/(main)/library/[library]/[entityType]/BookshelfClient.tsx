@@ -14,7 +14,6 @@ import { useMatchAllAuthors } from '@/hooks/useMatchAllAuthors'
 import { usePersistentScroll } from '@/hooks/usePersistentScroll'
 import { useTypeSafeTranslations } from '@/hooks/useTypeSafeTranslations'
 import { isLibraryIssuesPage } from '@/hooks/useLibraryRouteGuard'
-import { buildMediaItemProgressMap } from '@/lib/mediaProgress'
 import { BookshelfEntity, BookshelfView, EntityType } from '@/types/api'
 import { usePathname } from 'next/navigation'
 import { ReactNode, useEffect, useMemo, useRef, useState } from 'react'
@@ -230,8 +229,6 @@ export default function BookshelfClient({ entityType, queryOverride, registerToo
     }
   }, [bookshelfLayoutReady, getVisiblePageRange, totalEntities, itemsPerPage, loadPage])
 
-  const mediaItemProgressMap = useMemo(() => buildMediaItemProgressMap(user.mediaProgress), [user.mediaProgress])
-
   // Inject Toolbar Controls and Menu Items
   const { setToolbarExtras, setContextMenuItems, setContextMenuActionHandler } = useLibrary()
 
@@ -384,7 +381,6 @@ export default function BookshelfClient({ entityType, queryOverride, registerToo
                       showSubtitles={showSubtitles}
                       orderBy={orderBy}
                       seriesSortBy={seriesSortBy}
-                      mediaItemProgressMap={mediaItemProgressMap}
                       shelfEntities={entityType === 'items' ? items : undefined}
                       entityIndex={entityType === 'items' ? entityIndex : undefined}
                       bookshelfSelectionEnabled={entityType === 'items'}

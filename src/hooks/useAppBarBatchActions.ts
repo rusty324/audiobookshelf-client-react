@@ -6,8 +6,8 @@ import { useLibraryOptional } from '@/contexts/LibraryContext'
 import { useMediaContext } from '@/contexts/MediaContext'
 import { useGlobalToast } from '@/contexts/ToastContext'
 import { useTypeSafeTranslations } from '@/hooks/useTypeSafeTranslations'
-import { writeBatchEditSession } from '@/lib/batchEdit'
-import { buildSelectedBooksPlayPayload, buildSelectedEpisodesPlayPayload } from '@/lib/batchSelection/selectionPlayback'
+import { MAX_BATCH_EDIT_ITEMS, writeBatchEditSession } from '@/lib/batchEdit'
+import { buildSelectedBooksPlayPayload, buildSelectedEpisodesPlayPayload, MAX_BATCH_PLAY_ITEMS } from '@/lib/batchSelection/selectionPlayback'
 import {
   deleteEpisodesSelection,
   deleteLibraryItemsSelection,
@@ -18,6 +18,7 @@ import {
   toggleFinishedSelection
 } from '@/lib/batchSelection/selectionUtils'
 import { openHardDeleteConfirm, openSimpleConfirm } from '@/lib/confirmDialogs'
+import { MAX_BATCH_DOWNLOAD_LIBRARY_ITEMS } from '@/lib/download'
 import { openPodcastDeviceDownloadConfirm } from '@/lib/podcastDownload'
 import type { SelectedMediaItem, SelectionKind } from '@/lib/selectedMediaItem'
 import { usePathname, useRouter } from 'next/navigation'
@@ -109,6 +110,10 @@ export function useAppBarBatchActions({
 
   const handlePlay = useCallback(() => {
     if (!libraryId || selectedItems.length === 0) return
+    if (selectedItems.length > MAX_BATCH_PLAY_ITEMS) {
+      showToast(t('MessageBatchPlayLimitExceeded', { 0: MAX_BATCH_PLAY_ITEMS }), { type: 'error' })
+      return
+    }
     const isEpisode = selectionKind === 'episode'
     runBatch(
       async () => {
@@ -123,7 +128,7 @@ export function useAppBarBatchActions({
         onSuccess: finishBatchAction
       }
     )
-  }, [finishBatchAction, libraryId, playItem, runBatch, selectedItems, selectionKind, t, uniqueLibraryItemIds])
+  }, [finishBatchAction, libraryId, playItem, runBatch, selectedItems, selectionKind, showToast, t, uniqueLibraryItemIds])
 
   const handleToggleFinished = useCallback(() => {
     if (selectedItems.length === 0) return
@@ -185,6 +190,11 @@ export function useAppBarBatchActions({
       return
     }
 
+    if (uniqueLibraryItemIds.length > MAX_BATCH_DOWNLOAD_LIBRARY_ITEMS) {
+      showToast(t('MessageBatchDownloadLimitExceeded', { 0: MAX_BATCH_DOWNLOAD_LIBRARY_ITEMS }), { type: 'error' })
+      return
+    }
+
     const startLibraryItemsDownload = () => {
       runBatch(
         async () => {
@@ -212,7 +222,7 @@ export function useAppBarBatchActions({
     }
 
     startLibraryItemsDownload()
-  }, [finishBatchAction, libraryId, runBatch, selectedItems, selectionKind, t, uniqueLibraryItemIds])
+  }, [finishBatchAction, libraryId, runBatch, selectedItems, selectionKind, showToast, t, uniqueLibraryItemIds])
 
   const handleRescan = useCallback(() => {
     openSimpleConfirm({
@@ -255,7 +265,14 @@ export function useAppBarBatchActions({
       switch (action) {
         case 'batch-edit':
           if (!libraryId) return
-          writeBatchEditSession({ libraryId, selectionKind, items: [...selectedItems], returnPath: pathname })
+          if (selectedItems.length > MAX_BATCH_EDIT_ITEMS) {
+            showToast(t('MessageBatchEditLimitExceeded', { 0: MAX_BATCH_EDIT_ITEMS }), { type: 'error' })
+            return
+          }
+          if (!writeBatchEditSession({ libraryId, selectionKind, items: [...selectedItems], returnPath: pathname })) {
+            showToast(t('ToastFailedToLoadData'), { type: 'error' })
+            return
+          }
           router.push(`/library/${libraryId}/batch`)
           break
         case 'play':
@@ -301,7 +318,9 @@ export function useAppBarBatchActions({
       pathname,
       router,
       selectedItems,
-      selectionKind
+      selectionKind,
+      showToast,
+      t
     ]
   )
 

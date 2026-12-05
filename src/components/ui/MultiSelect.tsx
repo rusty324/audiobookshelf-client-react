@@ -167,11 +167,12 @@ export function MultiSelect<T = string>({
   }, [textInput, filteredItems, items])
 
   const dropdownItems: DropdownMenuItem[] = useMemo(() => {
+    if (!showMenu) return []
     return itemsToShow.map((item) => ({
       text: item.content,
       value: item.value
     }))
-  }, [itemsToShow])
+  }, [showMenu, itemsToShow])
 
   const openMenu = (index: number | null) => {
     setIsMenuOpen(true)
@@ -350,7 +351,7 @@ export function MultiSelect<T = string>({
 
   const handleArrowDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
     e.preventDefault()
-    const itemCount = dropdownItems.length
+    const itemCount = itemsToShow.length
     if (!isMenuOpen) {
       openMenu(0)
     } else {
@@ -363,7 +364,7 @@ export function MultiSelect<T = string>({
 
   const handleArrowUp = (e: React.KeyboardEvent<HTMLInputElement>) => {
     e.preventDefault()
-    const itemCount = dropdownItems.length
+    const itemCount = itemsToShow.length
     if (!isMenuOpen) {
       openMenu(itemCount - 1)
     } else {
@@ -403,7 +404,7 @@ export function MultiSelect<T = string>({
 
   const handleEnd = (e: React.KeyboardEvent<HTMLInputElement>) => {
     e.preventDefault()
-    const itemCount = dropdownItems.length
+    const itemCount = itemsToShow.length
     openMenu(itemCount - 1)
   }
 
