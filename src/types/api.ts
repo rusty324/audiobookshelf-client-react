@@ -706,6 +706,8 @@ export interface PodcastEpisode {
   guid?: string
   pubDate?: string
   chapters: Chapter[]
+  /** Present when `chapters` is trimmed on the server for list rendering. */
+  numChapters?: number
   audioFile?: AudioFile
   publishedAt?: number
   addedAt: number

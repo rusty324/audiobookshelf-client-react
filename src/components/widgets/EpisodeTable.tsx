@@ -4,6 +4,7 @@ import {
   batchUpdateMediaFinishedAction,
   deleteLibraryItemMediaEpisodeAction,
   fetchPodcastFeedAction,
+  getPodcastEpisodeAction,
   quickMatchPodcastEpisodesAction
 } from '@/app/actions/mediaActions'
 import AudioFileDataModal from '@/components/modals/AudioFileDataModal'
@@ -23,6 +24,7 @@ import { useLibraryFileActions } from '@/hooks/useLibraryFileActions'
 import { useListVirtualizer } from '@/hooks/useListVirtualizer'
 import { useTypeSafeTranslations } from '@/hooks/useTypeSafeTranslations'
 import { getPodcastEpisodeNavigationContext } from '@/lib/episodeEditNavigation'
+import { isFullAudioFile } from '@/lib/episode'
 import { mergeClasses } from '@/lib/merge-classes'
 import { applyShiftClickSelection } from '@/lib/shiftClickSelection'
 import { PodcastEpisode, PodcastEpisodeDownload, PodcastLibraryItem, RssPodcastEpisode } from '@/types/api'
@@ -214,11 +216,24 @@ export default function EpisodeTable({
 
   const handleShowMoreInfo = useCallback(
     (episode: PodcastEpisode) => {
-      if (episode.audioFile) {
+      if (!episode.audioFile) return
+      if (isFullAudioFile(episode.audioFile)) {
         showMoreInfo(episode.audioFile)
+        return
       }
+      startTransition(async () => {
+        try {
+          const fullEpisode = await getPodcastEpisodeAction(libraryItem.id, episode.id)
+          if (fullEpisode?.audioFile) {
+            showMoreInfo(fullEpisode.audioFile)
+          }
+        } catch (error) {
+          console.error('Failed to load episode audio file details', error)
+          showToast(t('ToastFailedToLoadData'), { type: 'error' })
+        }
+      })
     },
-    [showMoreInfo]
+    [libraryItem.id, showMoreInfo, showToast, t]
   )
 
   const handleRemoveEpisode = useCallback(
@@ -346,7 +361,7 @@ export default function EpisodeTable({
           <div
             className={mergeClasses(
               'bg-foreground/10 flex shrink-0 items-center justify-center rounded-full font-mono whitespace-nowrap',
-              useCompactEpisodeCount ? 'h-5 px-2 text-xs' : isFiltered ? 'h-6 px-3 text-sm' : 'h-7 w-7 text-sm'
+              useCompactEpisodeCount ? 'h-5 px-2 text-xs' : isFiltered ? 'h-6 px-3 text-sm' : 'h-7 min-w-7 px-2 text-sm'
             )}
           >
             {episodeCountLabel}
