@@ -2,7 +2,7 @@
 
 import * as api from '@/lib/api'
 import { ApiError } from '@/lib/apiErrors'
-import type { SyncMap } from '@/lib/syncMap'
+import type { SyncMap, SyncMapStatus } from '@/lib/syncMap'
 import type { Library, SyncMapStatusResponse, Task } from '@/types/api'
 
 /** The item's sync map, or null when it has none */
@@ -32,6 +32,11 @@ async function withReason<T>(request: () => Promise<T>): Promise<T | { error: st
 /** Admin only: start making the item's sync map on the server */
 export async function generateSyncMapAction(libraryItemId: string): Promise<{ task: Task } | { error: string }> {
   return withReason(() => api.apiRequest<{ task: Task }>(`/api/items/${libraryItemId}/sync-map/generate`, { method: 'POST', body: JSON.stringify({}) }))
+}
+
+/** Admin only: store a sync map made elsewhere (the desktop tool). The server validates it against the ebook and audio. */
+export async function uploadSyncMapAction(libraryItemId: string, mapJson: string): Promise<SyncMapStatus | { error: string }> {
+  return withReason(() => api.apiRequest<SyncMapStatus>(`/api/items/${libraryItemId}/sync-map`, { method: 'PUT', body: mapJson }))
 }
 
 /** Admin only: cancel the item's queued or running job */
