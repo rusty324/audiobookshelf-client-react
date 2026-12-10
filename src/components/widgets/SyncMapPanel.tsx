@@ -1,7 +1,8 @@
 'use client'
 
-import { cancelSyncMapAction, deleteSyncMapAction, fetchSyncMapStatusAction, generateSyncMapAction } from '@/app/actions/syncMapActions'
+import { cancelSyncMapAction, deleteSyncMapAction, fetchSyncMapStatusAction, generateSyncMapAction, uploadSyncMapAction } from '@/app/actions/syncMapActions'
 import Btn from '@/components/ui/Btn'
+import FileInput from '@/components/ui/FileInput'
 import CollapsibleSection from '@/components/widgets/CollapsibleSection'
 import ConfirmDialog from '@/components/widgets/ConfirmDialog'
 import { useSocketEvent } from '@/contexts/SocketContext'
@@ -15,6 +16,8 @@ import { useCallback, useEffect, useState } from 'react'
 const SYNC_TASK_ACTION = 'sync-ebook'
 /** Fallback while a job is active, in case a socket event is missed */
 const JOB_POLL_MS = 10 * 1000
+/** The server accepts at most 10 MB of JSON; real maps are well under 1 MB */
+const MAX_MAP_BYTES = 10 * 1024 * 1024
 
 interface SyncMapPanelProps {
   libraryItemId: string
@@ -96,6 +99,36 @@ export default function SyncMapPanel({ libraryItemId }: SyncMapPanelProps) {
     }
   }, [libraryItemId, reload, showToast, t])
 
+  const handleUpload = useCallback(
+    async (file: File) => {
+      if (file.size > MAX_MAP_BYTES) {
+        showToast(t('ToastSyncMapInvalidFile'), { type: 'error' })
+        return
+      }
+      setBusy(true)
+      try {
+        const text = await file.text()
+        try {
+          JSON.parse(text)
+        } catch {
+          showToast(t('ToastSyncMapInvalidFile'), { type: 'error' })
+          return
+        }
+        const result = await uploadSyncMapAction(libraryItemId, text)
+        // The server's reason (wrong book, wrong length, ...) is more useful than a generic failure
+        if ('error' in result) showToast(result.error, { type: 'error' })
+        else showToast(t('ToastSyncMapUploaded'), { type: 'success' })
+        await reload()
+      } catch (error) {
+        console.error('Failed to upload the sync map', error)
+        showToast(t('ToastFailedToUpdate'), { type: 'error' })
+      } finally {
+        setBusy(false)
+      }
+    },
+    [libraryItemId, reload, showToast, t]
+  )
+
   const handleRemove = useCallback(async () => {
     setBusy(true)
     try {
@@ -150,6 +183,9 @@ export default function SyncMapPanel({ libraryItemId }: SyncMapPanelProps) {
                       {map ? t('ButtonRegenerateSync') : t('ButtonGenerateSync')}
                     </Btn>
                   )}
+                  <FileInput accept=".json,application/json" size="small" onChange={(file) => void handleUpload(file)} ariaLabel={t('ButtonUploadSyncMap')}>
+                    {t('ButtonUploadSyncMap')}
+                  </FileInput>
                   {map && (
                     <Btn size="small" color="bg-error text-error-foreground" onClick={() => setConfirmRemove(true)} disabled={busy}>
                       {t('ButtonRemove')}
