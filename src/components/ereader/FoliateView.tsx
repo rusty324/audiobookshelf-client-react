@@ -24,6 +24,8 @@ import {
 import { withBasePath } from '@/lib/basePath'
 import { FixedLayoutZoomController, getFixedLayoutPageSize } from '@/lib/ereader/ereaderFixedLayoutZoom'
 import { attachEpubSecurity } from '@/lib/ereader/ereaderSecurity'
+import { nsOffsetToRange, rangeToNsOffset } from '@/lib/ereader/syncPosition'
+import type { SyncPosition } from '@/lib/syncMap'
 import { applyEreaderSettingsToView, type EreaderSettings } from '@/lib/ereader/ereaderSettings'
 import { normalizeEreaderToc, type EreaderTocItem } from '@/lib/ereader/ereaderToc'
 import { forwardRef, useCallback, useEffect, useImperativeHandle, useRef } from 'react'
@@ -34,6 +36,14 @@ const FOLIATE_SEARCH_PREFIX = 'foliate-search:'
 
 async function loadFoliateViewModule() {
   await import('foliate-js/view.js')
+}
+
+/** Go to a sync map position: find the section by its file, then the place by counting characters in it once it is loaded */
+async function goToSyncPositionIn(view: FoliateViewElement, position: SyncPosition): Promise<boolean> {
+  const index = view.book?.sections?.findIndex((section) => section.id === position.href) ?? -1
+  if (index < 0 || !view.renderer.goTo) return false
+  await view.renderer.goTo({ index, anchor: (doc) => nsOffsetToRange(doc, position.nsOffset) ?? 0 })
+  return true
 }
 
 export interface FoliateViewHandle {
@@ -47,6 +57,10 @@ export interface FoliateViewHandle {
   zoomIn: () => void
   zoomOut: () => void
   downloadCurrentComicPage: () => void
+  /** Where the reader is, as a sync map position. Null when it cannot be told (not an EPUB, or nothing shown yet). */
+  getSyncPosition: () => SyncPosition | null
+  /** Go to a sync map position. Resolves to whether the section was found. */
+  goToSyncPosition: (position: SyncPosition) => Promise<boolean>
 }
 
 interface FoliateViewProps {
@@ -58,6 +72,8 @@ interface FoliateViewProps {
   title: string
   savedEbookLocation?: string | number
   savedEbookProgress?: number
+  /** Open here instead of resuming saved progress (EPUB only) */
+  startAt?: SyncPosition
   settings: EreaderSettings
   onZoomChange?: (scale: number | null) => void
   onComicPageChange?: (page: ComicPageInfo | null) => void
@@ -77,6 +93,7 @@ const FoliateView = forwardRef<FoliateViewHandle, FoliateViewProps>(function Fol
     title,
     savedEbookLocation,
     savedEbookProgress,
+    startAt,
     settings,
     onZoomChange,
     onComicPageChange,
@@ -108,6 +125,9 @@ const FoliateView = forwardRef<FoliateViewHandle, FoliateViewProps>(function Fol
   keepProgressRef.current = keepProgress
   const currentComicImageUrlRef = useRef<string | null>(null)
   const isReadyRef = useRef(false)
+  const lastRelocateRef = useRef<{ index: number; range: Range } | null>(null)
+  const startAtRef = useRef(startAt)
+  startAtRef.current = startAt
   const pageBased = usesPageBasedProgress(ebookFormat)
   const isComic = isComicFormat(ebookFormat)
   const isCbr = ebookFormat.toLowerCase() === 'cbr'
@@ -208,6 +228,25 @@ const FoliateView = forwardRef<FoliateViewHandle, FoliateViewProps>(function Fol
     clearSearch: () => {
       viewRef.current?.clearSearch()
     },
+    getSyncPosition: () => {
+      const view = viewRef.current
+      const last = lastRelocateRef.current
+      if (!view || !last || ebookFormat.toLowerCase() !== 'epub') return null
+      const href = view.book?.sections?.[last.index]?.id
+      const doc = last.range.startContainer.ownerDocument
+      if (!href || !doc) return null
+      return { href, nsOffset: rangeToNsOffset(doc, last.range) }
+    },
+    goToSyncPosition: async (position) => {
+      const view = viewRef.current
+      if (!view || !isReadyRef.current) return false
+      try {
+        return await goToSyncPositionIn(view, position)
+      } catch (error) {
+        console.error('Failed to go to sync position', error)
+        return false
+      }
+    },
     zoomIn: () => runZoom('in'),
     zoomOut: () => runZoom('out'),
     downloadCurrentComicPage: () => {
@@ -303,7 +342,9 @@ const FoliateView = forwardRef<FoliateViewHandle, FoliateViewProps>(function Fol
     }
 
     const onRelocate = (event: Event) => {
-      scheduleProgressSave((event as CustomEvent<FoliateRelocateDetail>).detail)
+      const detail = (event as CustomEvent<FoliateRelocateDetail>).detail
+      lastRelocateRef.current = typeof detail.index === 'number' && detail.range ? { index: detail.index, range: detail.range } : null
+      scheduleProgressSave(detail)
     }
 
     const init = async () => {
@@ -417,7 +458,11 @@ const FoliateView = forwardRef<FoliateViewHandle, FoliateViewProps>(function Fol
         tocRef.current = toc
         onTocReadyRef.current?.(toc)
 
-        if (keepProgress && pageBased && resumePage) {
+        const jumpTo = ebookFormat.toLowerCase() === 'epub' ? startAtRef.current : undefined
+        if (jumpTo) {
+          await view.init({ showTextStart: true })
+          if (!(await goToSyncPositionIn(view, jumpTo))) console.warn('Failed to open at sync position, using start of book', jumpTo)
+        } else if (keepProgress && pageBased && resumePage) {
           await view.init({ showTextStart: true })
           const resolved = await view.goTo(resumePage - 1)
           if (resolved) {
@@ -471,6 +516,7 @@ const FoliateView = forwardRef<FoliateViewHandle, FoliateViewProps>(function Fol
       zoomCtrl.reset()
       currentComicPageIndexRef.current = -1
       currentComicImageUrlRef.current = null
+      lastRelocateRef.current = null
       container.innerHTML = ''
     }
 

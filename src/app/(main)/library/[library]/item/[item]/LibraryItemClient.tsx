@@ -12,6 +12,7 @@ import EpisodeTable from '@/components/widgets/EpisodeTable'
 import ExpandableHtml from '@/components/widgets/ExpandableHtml'
 import LibraryFilesTable from '@/components/widgets/LibraryFilesTable'
 import LoadingSpinner from '@/components/widgets/LoadingSpinner'
+import SyncMapPanel from '@/components/widgets/SyncMapPanel'
 import { useLibrary } from '@/contexts/LibraryContext'
 import { useGlobalToast } from '@/contexts/ToastContext'
 import { useUser } from '@/contexts/UserContext'
@@ -21,6 +22,7 @@ import { useTypeSafeTranslations } from '@/hooks/useTypeSafeTranslations'
 import { getLibraryItemCoverUrl } from '@/lib/coverUtils'
 import { secondsToTimestamp } from '@/lib/datefns'
 import { mergeLibraryItemUpdate } from '@/lib/libraryItemUpdatedUtils'
+import { getEbookFormat } from '@/lib/ereader/ereaderEbook'
 import { computeProgress } from '@/lib/mediaProgress'
 import { BookLibraryItem, BookMetadata, PodcastEpisode, PodcastLibraryItem, PodcastMetadata } from '@/types/api'
 import Link from 'next/link'
@@ -264,6 +266,10 @@ export default function LibraryItemClient({ libraryItem: initialLibraryItem }: L
                     onEditStories={() => handleOpenMetadataEdit('stories')}
                     onGoToTimestamp={handleGoToTimestamp}
                   />
+                )}
+
+                {isBookWithAudio && getEbookFormat((libraryItem as BookLibraryItem).media)?.toLowerCase() === 'epub' && (
+                  <SyncMapPanel libraryItemId={libraryItem.id} />
                 )}
 
                 {/* audio tracks table */}

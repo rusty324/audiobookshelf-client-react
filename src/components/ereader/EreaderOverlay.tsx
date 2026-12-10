@@ -1,5 +1,6 @@
 'use client'
 
+import { getExpandedLibraryItemAction } from '@/app/actions/mediaActions'
 import EreaderSettingsModal from '@/components/ereader/EreaderSettingsModal'
 import EreaderTocDrawer from '@/components/ereader/EreaderTocDrawer'
 import type { FoliateSearchSection } from '@/components/ereader/foliate'
@@ -8,6 +9,7 @@ import LoadingIndicator from '@/components/ui/LoadingIndicator'
 import { useMediaContext } from '@/contexts/MediaContext'
 import { useGlobalToast } from '@/contexts/ToastContext'
 import { useEreaderSettings } from '@/hooks/useEreaderSettings'
+import { useSyncMap } from '@/hooks/useSyncMap'
 import { useTypeSafeTranslations } from '@/hooks/useTypeSafeTranslations'
 import type { ComicPageInfo } from '@/lib/ereader/ereaderComicDownload'
 import { isComicFormat, usesPageBasedProgress } from '@/lib/ereader/ereaderEbook'
@@ -15,6 +17,7 @@ import { FIXED_LAYOUT_ZOOM_MAX } from '@/lib/ereader/ereaderFixedLayoutZoom'
 import { EREADER_THEME_SHELL_CLASS, supportsReflowableSettings } from '@/lib/ereader/ereaderSettings'
 import type { EreaderTocItem } from '@/lib/ereader/ereaderToc'
 import { mergeClasses } from '@/lib/merge-classes'
+import { positionToAudioMs, type SyncPosition } from '@/lib/syncMap'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 
@@ -28,6 +31,7 @@ interface EreaderOverlayProps {
   keepProgress?: boolean
   savedEbookLocation?: string | number
   savedEbookProgress?: number
+  startAt?: SyncPosition
   onClose: () => void
 }
 
@@ -41,11 +45,12 @@ export default function EreaderOverlay({
   keepProgress = true,
   savedEbookLocation,
   savedEbookProgress,
+  startAt,
   onClose
 }: EreaderOverlayProps) {
   const t = useTypeSafeTranslations()
   const { showToast } = useGlobalToast()
-  const { isPlayerFullscreen } = useMediaContext()
+  const { isPlayerFullscreen, playItem } = useMediaContext()
   const { settings, updateSettings } = useEreaderSettings()
   const [showSettings, setShowSettings] = useState(false)
   const [showToc, setShowToc] = useState(false)
@@ -58,6 +63,9 @@ export default function EreaderOverlay({
   const [zoomScale, setZoomScale] = useState<number | null>(null)
   const [comicPageInfo, setComicPageInfo] = useState<ComicPageInfo | null>(null)
   const [isLoading, setIsLoading] = useState(false)
+  const [isStartingListen, setIsStartingListen] = useState(false)
+  // A sync map is made for the book's own EPUB, not for its other ebook files
+  const { map: syncMap } = useSyncMap(libraryItemId, isOpen && !fileId && ebookFormat.toLowerCase() === 'epub')
   const showSettingsRef = useRef(showSettings)
   const showTocRef = useRef(showToc)
   const foliateRef = useRef<FoliateViewHandle>(null)
@@ -131,6 +139,28 @@ export default function EreaderOverlay({
     },
     [resetSearch]
   )
+
+  const handleListenFromHere = useCallback(async () => {
+    if (!syncMap || isStartingListen) return
+    const position = foliateRef.current?.getSyncPosition()
+    const result = position ? positionToAudioMs(syncMap, position) : null
+    if (!result) {
+      showToast(t('ToastSyncPositionNotFound'), { type: 'error' })
+      return
+    }
+    setIsStartingListen(true)
+    try {
+      const libraryItem = await getExpandedLibraryItemAction(libraryItemId)
+      await playItem({ libraryItem, startTime: result.ms / 1000 })
+      if (syncMap.status?.stale) showToast(t('ToastSyncMapStale'), { type: 'warning' })
+      onClose()
+    } catch (error) {
+      console.error('Failed to start listening from the reader position', error)
+      showToast(t('ToastFailedToLoadData'), { type: 'error' })
+    } finally {
+      setIsStartingListen(false)
+    }
+  }, [isStartingListen, libraryItemId, onClose, playItem, showToast, syncMap, t])
 
   const handleGoToChapter = useCallback((href: string) => {
     foliateRef.current?.goTo(href)
@@ -208,6 +238,21 @@ export default function EreaderOverlay({
           </span>
         )}
         <div className="grow" />
+        {syncMap && (
+          <button
+            type="button"
+            className={mergeClasses(
+              'material-symbols text-2xl opacity-80 hover:opacity-100 disabled:opacity-30',
+              syncMap.status?.stale && 'text-warning opacity-100'
+            )}
+            disabled={isLoading || isStartingListen}
+            onClick={() => void handleListenFromHere()}
+            aria-label={t('ButtonListenFromHere')}
+            title={syncMap.status?.stale ? t('LabelSyncMapStaleHint') : t('ButtonListenFromHere')}
+          >
+            headphones
+          </button>
+        )}
         {supportsFixedLayoutZoom && (
           <>
             <button
@@ -245,7 +290,7 @@ export default function EreaderOverlay({
         </button>
         <div className="relative min-h-0 min-w-0 flex-1">
           <FoliateView
-            key={`${libraryItemId}-${fileId ?? 'primary'}-${keepProgress}`}
+            key={`${libraryItemId}-${fileId ?? 'primary'}-${keepProgress}-${startAt ? `${startAt.href}:${startAt.nsOffset}` : ''}`}
             ref={foliateRef}
             libraryItemId={libraryItemId}
             ebookFormat={ebookFormat}
@@ -255,6 +300,7 @@ export default function EreaderOverlay({
             title={title}
             savedEbookLocation={savedEbookLocation}
             savedEbookProgress={savedEbookProgress}
+            startAt={startAt}
             settings={settings}
             onZoomChange={setZoomScale}
             onComicPageChange={setComicPageInfo}

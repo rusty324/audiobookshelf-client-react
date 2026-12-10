@@ -2,6 +2,8 @@ export interface FoliateRelocateDetail {
   fraction?: number
   cfi?: string
   index?: number
+  /** The visible text, in its section's document */
+  range?: Range
   section?: { current?: number; total?: number }
   location?: { current?: number; total?: number }
 }
@@ -27,6 +29,8 @@ export interface FoliateBook {
 }
 
 export interface FoliateRendererElement extends HTMLElement {
+  /** `anchor` is a fraction, a Range or Element, or a function from the section's document to one */
+  goTo?: (target: { index: number; anchor?: number | Range | Element | ((doc: Document) => number | Range | Element | null) }) => Promise<void>
   setStyles?: (styles: string | [string, string]) => void
   getContents?: () => Array<{ doc?: Document | null; index?: number }>
 }
