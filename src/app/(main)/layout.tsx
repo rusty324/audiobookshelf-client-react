@@ -1,7 +1,7 @@
 import { AppNavigationProvider } from '@/contexts/AppNavigationContext'
 import { CardSizeProvider } from '@/contexts/CardSizeContext'
 import { ChromecastProvider } from '@/contexts/ChromecastContext'
-import { EreaderProvider } from '@/contexts/EreaderContext'
+import { EreaderOverlayHost, EreaderProvider } from '@/contexts/EreaderContext'
 import { LibrariesProvider } from '@/contexts/LibrariesContext'
 import { MediaProvider } from '@/contexts/MediaContext'
 import { MetadataProvider } from '@/contexts/MetadataContext'
@@ -37,9 +37,12 @@ export default async function MainLayout({ children }: { children: React.ReactNo
               <MetadataProvider>
                 <AppNavigationProvider>
                   <LibrariesProvider initialLibraries={librariesResponse.libraries}>
-                    <MediaProvider>
-                      <EreaderProvider>{children}</EreaderProvider>
-                    </MediaProvider>
+                    <EreaderProvider>
+                      <MediaProvider>
+                        <EreaderOverlayHost />
+                        {children}
+                      </MediaProvider>
+                    </EreaderProvider>
                   </LibrariesProvider>
                 </AppNavigationProvider>
               </MetadataProvider>

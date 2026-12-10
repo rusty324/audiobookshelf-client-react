@@ -2129,6 +2129,27 @@ export interface AnthologyStory {
   series: { id: string; name: string } | null
 }
 
+/** A sync map job that is waiting or running on the server */
+export interface SyncMapJob {
+  state: 'queued' | 'running'
+  /** 0-100 */
+  percent: number
+  taskId: string
+}
+
+/** GET /api/items/:id/sync-map/status */
+export interface SyncMapStatusResponse {
+  exists: boolean
+  map: import('@/lib/syncMap').SyncMapStatus | null
+  /** Whether this user may make, upload and delete the map */
+  canManage: boolean
+  /** Whether the server could make a map for this item now */
+  canGenerate: boolean
+  /** Why a map cannot be made, in the server's words */
+  unavailableReason: string | null
+  job: SyncMapJob | null
+}
+
 export interface AnthologyStoriesResponse {
   stories: AnthologyStory[]
 }

@@ -6,6 +6,7 @@ import Tooltip from '@/components/ui/Tooltip'
 import { usePlayerShellLayout } from '@/hooks/usePlayerShellLayout'
 import { mergeClasses } from '@/lib/merge-classes'
 import PlaybackRateWidget from './PlaybackRateWidget'
+import ReadFromHereButton from './ReadFromHereButton'
 import type { PlayerControlsState } from './usePlayerControlsState'
 import VolumeControl from './VolumeControl'
 
@@ -112,6 +113,9 @@ export default function PlayerSecondaryToolbar({ controls, className, onPlayback
             format_list_bulleted
           </IconBtn>
         </Tooltip>
+      )}
+      {!isPodcast && (
+        <ReadFromHereButton getCurrentTime={playerHandler.controls.getCurrentTime} className={toolbarButtonClass} tooltipClassName={tooltipClass} />
       )}
       {canSetChapterStart && (
         <Tooltip text={t('LabelSetChapterStart')} position="top" className={tooltipClass}>
