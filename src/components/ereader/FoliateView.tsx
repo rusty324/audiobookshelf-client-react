@@ -343,7 +343,9 @@ const FoliateView = forwardRef<FoliateViewHandle, FoliateViewProps>(function Fol
 
     const onRelocate = (event: Event) => {
       const detail = (event as CustomEvent<FoliateRelocateDetail>).detail
-      lastRelocateRef.current = typeof detail.index === 'number' && detail.range ? { index: detail.index, range: detail.range } : null
+      // The section's index is in section.current (the same place the comic page index comes from); foliate's view does not pass index on
+      const sectionIndex = detail.section?.current ?? detail.index
+      lastRelocateRef.current = typeof sectionIndex === 'number' && detail.range ? { index: sectionIndex, range: detail.range } : null
       scheduleProgressSave(detail)
     }
 
