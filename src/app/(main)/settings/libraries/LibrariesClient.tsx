@@ -17,12 +17,12 @@ interface LibraryClientProps {
 
 export default function LibrariesClient({ libraries }: LibraryClientProps) {
   const t = useTypeSafeTranslations()
+  const { showToast } = useGlobalToast()
   const { setLibraries } = useLibraries()
   const [isModalOpen, setIsModalOpen] = useState(false)
   const [editingLibrary, setEditingLibrary] = useState<Library | null>(null)
   const [isProcessing, setIsProcessing] = useState(false)
   const [isExporting, setIsExporting] = useState(false)
-  const { showToast } = useGlobalToast()
 
   useEffect(() => {
     setLibraries(libraries)
@@ -67,11 +67,12 @@ export default function LibrariesClient({ libraries }: LibraryClientProps) {
         handleCloseModal()
       } catch (error) {
         console.error('Failed to save library:', error)
+        showToast(t('ToastLibrarySaveFailed'), { type: 'error' })
       } finally {
         setIsProcessing(false)
       }
     },
-    [editingLibrary, handleCloseModal]
+    [editingLibrary, handleCloseModal, showToast, t]
   )
 
   /** Download a JSON listing of every book across all accessible book libraries. */
