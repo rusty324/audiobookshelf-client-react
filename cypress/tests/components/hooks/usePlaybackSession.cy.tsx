@@ -30,6 +30,7 @@ function makeSession(itemId: string): PlaybackSession {
 function createFakeServer() {
   const pendingStarts = new Map<string, () => void>()
   const closedSessionIds: string[] = []
+  const closeSyncData: unknown[] = []
 
   const actions: PlaybackSessionActions = {
     startPlaybackSession: (libraryItemId) =>
@@ -37,8 +38,9 @@ function createFakeServer() {
         pendingStarts.set(libraryItemId, () => resolve(makeSession(libraryItemId)))
       }),
     syncPlaybackSession: () => Promise.resolve(),
-    closePlaybackSession: (sessionId) => {
+    closePlaybackSession: (sessionId, syncData) => {
       closedSessionIds.push(sessionId)
+      closeSyncData.push(syncData)
       return Promise.resolve()
     }
   }
@@ -46,6 +48,7 @@ function createFakeServer() {
   return {
     actions,
     closedSessionIds,
+    closeSyncData,
     /** Let the server answer the start request for this item, then flush the hook's continuation */
     async resolveStart(libraryItemId: string) {
       const resolve = pendingStarts.get(libraryItemId)
@@ -131,6 +134,33 @@ describe('usePlaybackSession - switching books quickly', () => {
       expect(readyCalls.map((call) => call.sessionId)).to.deep.equal(['session-B'])
       expect(hookRef.current!.getSessionId()).to.equal('session-B')
       expect(server.closedSessionIds).to.deep.equal(['session-A'])
+    })
+  })
+})
+
+describe('usePlaybackSession - saving the position on close (fork)', () => {
+  it('sends the position when it moved, even without 20 seconds of listening', () => {
+    const { server, hookRef, startSession } = mountProbe()
+
+    cy.then(() => startSession('A'))
+    cy.then(() => server.resolveStart('A'))
+    cy.then(() => hookRef.current!.closeSession(() => 30))
+    cy.then(() => {
+      expect(server.closedSessionIds).to.deep.equal(['session-A'])
+      expect(server.closeSyncData).to.deep.equal([{ currentTime: 30, timeListened: 0 }])
+    })
+  })
+
+  it('sends nothing when nothing was played and the position did not move', () => {
+    const { server, hookRef, startSession } = mountProbe()
+
+    cy.then(() => startSession('A'))
+    cy.then(() => server.resolveStart('A'))
+    // The fake session starts at 0, so closing at 0.4 s is no move
+    cy.then(() => hookRef.current!.closeSession(() => 0.4))
+    cy.then(() => {
+      expect(server.closedSessionIds).to.deep.equal(['session-A'])
+      expect(server.closeSyncData).to.deep.equal([null])
     })
   })
 })
