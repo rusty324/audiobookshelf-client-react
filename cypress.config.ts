@@ -2,8 +2,6 @@ import { defineConfig } from 'cypress'
 import path from 'path'
 
 export default defineConfig({
-  // Cypress.env() hydrates every env value into the browser. This suite does not use it.
-  allowCypressEnv: false,
   component: {
     specPattern: 'cypress/tests/**/*.cy.{js,jsx,ts,tsx}',
     supportFile: 'cypress/support/component.tsx',
@@ -20,6 +18,11 @@ export default defineConfig({
     },
     setupNodeEvents(on) {
       on('before:browser:launch', (browser, launchOptions) => {
+        // Headless Chrome on CI has no pointing device, so (hover: hover) would not match and hover-only UI would never open.
+        // Pretend a mouse is the primary input (hover 2 = hover, pointer 4 = fine).
+        if (browser.family === 'chromium') {
+          launchOptions.args.push('--blink-settings=primaryHoverType=2,availableHoverTypes=2,primaryPointerType=4,availablePointerTypes=4')
+        }
         if (browser.path?.includes('BraveSoftware')) {
           launchOptions.args.push('--no-first-run')
           launchOptions.args.push('--no-default-browser-check')
