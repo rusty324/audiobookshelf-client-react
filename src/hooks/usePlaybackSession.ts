@@ -91,6 +91,8 @@ export function usePlaybackSession(options: UsePlaybackSessionOptions): UsePlayb
   // every socket of the user, including ours, and that echo must not be mistaken for an outside close.
   const locallyClosedIdsRef = useRef(new Set<string>())
   const lastSyncTimeRef = useRef(0)
+  // Fork: the position the server has saved, so closing knows whether there is anything new to send
+  const savedPositionRef = useRef(0)
   const listeningTimeSinceSync = useRef(0)
   const failedSyncsRef = useRef(0)
   const syncFailureToastIdRef = useRef<string | null>(null)
@@ -163,6 +165,7 @@ export function usePlaybackSession(options: UsePlaybackSessionOptions): UsePlayb
 
         sessionRef.current = session
         lastSyncTimeRef.current = 0
+        savedPositionRef.current = session.currentTime || 0
         listeningTimeSinceSync.current = 0
         failedSyncsRef.current = 0
         dismissSyncFailureToast()
@@ -211,6 +214,7 @@ export function usePlaybackSession(options: UsePlaybackSessionOptions): UsePlayb
       if (!options?.force && diffSinceLastSync < 1) return
 
       lastSyncTimeRef.current = currentTime
+      savedPositionRef.current = currentTime
       const timeListened = Math.max(0, Math.floor(listeningTimeSinceSync.current))
       listeningTimeSinceSync.current = 0
 
@@ -303,11 +307,18 @@ export function usePlaybackSession(options: UsePlaybackSessionOptions): UsePlayb
         const timeListened = Math.max(0, Math.floor(listeningTimeSinceSync.current))
         let syncData = null
 
-        // When opening player and quickly closing, dont save progress
-        if (timeListened > FIRST_SYNC_DELAY && getCurrentTime) {
-          syncData = {
-            currentTime: getCurrentTime(),
-            timeListened
+        // Fork: always save the position on close (upstream only did after FIRST_SYNC_DELAY of
+        // listening since the last sync, so up to 20 s could be lost). Skipped only when nothing was
+        // played and the position did not move: then there is nothing new, and a sync would still
+        // clear "hide from Continue Listening".
+        if (getCurrentTime) {
+          const currentTime = getCurrentTime()
+          const moved = Math.abs(currentTime - savedPositionRef.current) >= 1
+          if (timeListened > 0 || moved) {
+            syncData = {
+              currentTime,
+              timeListened
+            }
           }
         }
 
@@ -320,6 +331,7 @@ export function usePlaybackSession(options: UsePlaybackSessionOptions): UsePlayb
       } finally {
         sessionRef.current = null
         lastSyncTimeRef.current = 0
+        savedPositionRef.current = 0
         listeningTimeSinceSync.current = 0
         dismissSyncFailureToast()
       }
