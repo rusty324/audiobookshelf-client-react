@@ -5,6 +5,7 @@ import ModalOuterContent from '@/components/modals/ModalOuterContent'
 import Dropdown, { DropdownItem } from '@/components/ui/Dropdown'
 import ToggleSwitch from '@/components/ui/ToggleSwitch'
 import type { PlayerSettings } from '@/hooks/usePlayerSettings'
+import { normalizeVoiceBoostLevel } from '@/lib/player/voiceBoost'
 import { useTypeSafeTranslations } from '@/hooks/useTypeSafeTranslations'
 
 interface PlayerSettingsModalProps {
@@ -35,6 +36,12 @@ export default function PlayerSettingsModal({ isOpen, settings, hasChapters, zIn
     { text: t('LabelTimeDurationXMinutes', { 0: 5 }), value: 300 }
   ]
 
+  const VOICE_BOOST_VALUES: DropdownItem[] = [
+    { text: t('LabelVoiceBoostOff'), value: 'off' },
+    { text: t('LabelVoiceBoostLight'), value: 'light' },
+    { text: t('LabelVoiceBoostStrong'), value: 'strong' }
+  ]
+
   const handleUseChapterTrackChange = (value: boolean) => {
     onUpdateSettings({ useChapterTrack: value })
   }
@@ -45,6 +52,10 @@ export default function PlayerSettingsModal({ isOpen, settings, hasChapters, zIn
 
   const handleJumpBackwardChange = (value: string | number) => {
     onUpdateSettings({ jumpBackwardAmount: value as number })
+  }
+
+  const handleVoiceBoostChange = (value: string | number) => {
+    onUpdateSettings({ voiceBoost: normalizeVoiceBoostLevel(value) })
   }
 
   const handlePlaybackRateIncrementChange = (value: string | number) => {
@@ -71,6 +82,12 @@ export default function PlayerSettingsModal({ isOpen, settings, hasChapters, zIn
             onChange={handleJumpBackwardChange}
             usePortal
           />
+
+          {/* Fork: Voice boost */}
+          <div>
+            <Dropdown label={t('LabelVoiceBoost')} value={settings.voiceBoost} items={VOICE_BOOST_VALUES} onChange={handleVoiceBoostChange} usePortal />
+            <p className="text-foreground/60 pt-1 text-xs">{t('LabelVoiceBoostHelp')}</p>
+          </div>
 
           {/* Playback rate increment/decrement dropdown */}
           <Dropdown

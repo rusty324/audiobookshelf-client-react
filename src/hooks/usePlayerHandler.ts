@@ -238,6 +238,8 @@ export function usePlayerHandler(options: UsePlayerHandlerOptions = {}): UsePlay
 
   const volumeRef = useRef(settings.volume)
   volumeRef.current = settings.volume
+  const voiceBoostRef = useRef(settings.voiceBoost)
+  voiceBoostRef.current = settings.voiceBoost
 
   const playerStateRef = useRef(playerState)
   playerStateRef.current = playerState
@@ -400,6 +402,8 @@ export function usePlayerHandler(options: UsePlayerHandlerOptions = {}): UsePlay
           // Apply playback rate and volume from refs to avoid stale closures
           player.setPlaybackRate(playbackRateRef.current)
           player.setVolume(volumeRef.current)
+          // Fork: casting plays on the cast device, unprocessed
+          if (player instanceof LocalAudioPlayer) player.setVoiceBoost(voiceBoostRef.current)
 
           // Only log a real transition into playing, so intermediate states do
           // not fill the listening log with entries the user never caused.
@@ -625,6 +629,12 @@ export function usePlayerHandler(options: UsePlayerHandlerOptions = {}): UsePlay
     },
     [setPersistedVolume]
   )
+
+  // Fork: Voice boost takes effect straight away, also mid-playback
+  useEffect(() => {
+    const player = playerRef.current
+    if (player instanceof LocalAudioPlayer) player.setVoiceBoost(settings.voiceBoost)
+  }, [settings.voiceBoost])
 
   const toggleMute = useCallback(() => {
     const newVolume = togglePersistedMute()
