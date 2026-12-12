@@ -2,6 +2,7 @@ import type { LibraryItem } from '@/types/api'
 import { PlayerState } from '@/types/api'
 import Hls from 'hls.js'
 import type { AudioTrack } from './AudioTrack'
+import { VoiceBoost, type VoiceBoostLevel } from './voiceBoost'
 
 // Playable MIME types that we check browser support for
 const AUDIO_MIME_TYPES: string[] = ['audio/flac', 'audio/mpeg', 'audio/mp4', 'audio/ogg', 'audio/aac', 'audio/x-ms-wma', 'audio/x-aiff', 'audio/webm']
@@ -50,6 +51,7 @@ function findTrackIndexAtTime(tracks: AudioTrack[], time: number): number {
  */
 export class LocalAudioPlayer {
   private player: HTMLAudioElement | null = null
+  private voiceBoost: VoiceBoost | null = null // Fork: see voiceBoost.ts
   private hlsInstance: Hls | null = null
   private listeners: EventListeners = {}
 
@@ -90,6 +92,7 @@ export class LocalAudioPlayer {
     audioEl.style.display = 'none'
     document.body.appendChild(audioEl)
     this.player = audioEl
+    this.voiceBoost = new VoiceBoost(audioEl)
 
     // Set up event listeners
     this.player.addEventListener('play', this.handlePlay)
@@ -132,6 +135,8 @@ export class LocalAudioPlayer {
 
   // Event handlers (arrow functions for correct 'this' binding)
   private handlePlay = (): void => {
+    // A suspended AudioContext would play silence (also covers playback started by playWhenReady)
+    this.voiceBoost?.resume()
     this.emit('stateChange', PlayerState.PLAYING)
   }
 
@@ -349,6 +354,8 @@ export class LocalAudioPlayer {
    */
   destroy(): void {
     this.destroyHlsInstance()
+    this.voiceBoost?.destroy()
+    this.voiceBoost = null
 
     if (this.player) {
       this.player.removeEventListener('play', this.handlePlay)
@@ -394,6 +401,7 @@ export class LocalAudioPlayer {
 
   play(): void {
     this.playWhenReady = true
+    this.voiceBoost?.resume()
     if (this.isTrackLoading) {
       // finishTrackLoad resumes once the load's own seek lands.
       return
@@ -430,6 +438,11 @@ export class LocalAudioPlayer {
     if (this.player) {
       this.player.playbackRate = rate
     }
+  }
+
+  /** Fork: 'off', 'light' or 'strong' */
+  setVoiceBoost(level: VoiceBoostLevel): void {
+    this.voiceBoost?.setLevel(level)
   }
 
   setVolume(volume: number): void {
