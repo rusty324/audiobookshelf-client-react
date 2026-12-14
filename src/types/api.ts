@@ -151,7 +151,7 @@ export interface ServerSettings {
 // FILE SYSTEM
 // ============================================================================
 
-export interface FileMetadata {
+interface FileMetadata {
   filename: string
   ext: string
   path: string
@@ -172,7 +172,7 @@ export interface LibraryFile {
   fileType?: 'image' | 'audio' | 'ebook' | 'text' | 'metadata' | 'unknown'
 }
 
-export interface DirectoryEntry {
+interface DirectoryEntry {
   path: string
   dirname: string
   level: number
@@ -246,7 +246,7 @@ export interface UpdateUserResponse {
   user: User & { accessToken?: string }
 }
 
-export interface LibraryFolder {
+interface LibraryFolder {
   id: string
   fullPath: string
   libraryId: string
@@ -356,7 +356,7 @@ export interface AuthorResponse {
 // SERIES
 // ============================================================================
 
-export interface SeriesProgress {
+interface SeriesProgress {
   libraryItemIds: string[]
   libraryItemIdsFinished: string[]
   isFinished: boolean
@@ -404,7 +404,7 @@ export function isPersonalizedSeriesRef(series: BookMetadataSeriesField): series
   return !Array.isArray(series)
 }
 
-export interface CollapsedSeries {
+interface CollapsedSeries {
   id: string
   name?: string
   nameIgnorePrefix?: string
@@ -505,46 +505,6 @@ export interface PodcastMetadata {
   type?: string
 }
 
-export interface AudioMetaTags {
-  tagAlbum?: string
-  tagAlbumSort?: string
-  tagArtist?: string
-  tagArtistSort?: string
-  tagGenre?: string
-  tagTitle?: string
-  tagTitleSort?: string
-  tagSeries?: string
-  tagSeriesPart?: string
-  tagGrouping?: string
-  tagTrack?: string
-  tagDisc?: string
-  tagSubtitle?: string
-  tagAlbumArtist?: string
-  tagDate?: string
-  tagComposer?: string
-  tagPublisher?: string
-  tagComment?: string
-  tagDescription?: string
-  tagEncoder?: string
-  tagEncodedBy?: string
-  tagIsbn?: string
-  tagLanguage?: string
-  tagASIN?: string
-  tagItunesId?: string
-  tagPodcastType?: string
-  tagEpisodeType?: string
-  tagOverdriveMediaMarker?: string
-  tagOriginalYear?: string
-  tagReleaseCountry?: string
-  tagReleaseType?: string
-  tagReleaseStatus?: string
-  tagISRC?: string
-  tagMusicBrainzTrackId?: string
-  tagMusicBrainzAlbumId?: string
-  tagMusicBrainzAlbumArtistId?: string
-  tagMusicBrainzArtistId?: string
-}
-
 // ============================================================================
 // MEDIA FILES
 // ============================================================================
@@ -592,7 +552,7 @@ export interface Chapter {
   title: string
 }
 
-export interface AudibleSearchChapter {
+interface AudibleSearchChapter {
   title: string
   startOffsetSec: number
   startOffsetMs: number
@@ -630,7 +590,7 @@ export interface OrderedTrackFileData {
   exclude: boolean
 }
 
-export interface EBookFile {
+interface EBookFile {
   ino: string
   metadata: FileMetadata
   ebookFormat: string
@@ -849,12 +809,6 @@ export interface PodcastLibraryItem extends LibraryItem {
   media: PodcastMedia
 }
 
-export interface LibraryItemQueryParams {
-  include?: string // Comma-separated list: progress, rssfeed, share, downloads
-  expanded?: number // 1 for expanded view
-  episode?: string // Episode ID for progress
-}
-
 export interface GetLibraryItemsResponse {
   results: LibraryItem[]
   total?: number
@@ -916,7 +870,7 @@ export interface AudioBookmark {
 // RSS FEEDS & SHARES
 // ============================================================================
 
-export interface RssFeedMeta {
+interface RssFeedMeta {
   author: string
   description: string
   explicit: boolean
@@ -1193,7 +1147,7 @@ export interface ServerLogoutResponse {
 }
 
 /** Parsed user agent from GET /api/me/sessions */
-export interface AuthSessionDeviceInfo {
+interface AuthSessionDeviceInfo {
   browserName?: string
   browserVersion?: string
   osName?: string
@@ -1385,10 +1339,6 @@ export interface MetadataProvidersResponse {
 // ============================================================================
 // TYPE UTILITIES
 // ============================================================================
-
-export type MediaType<T extends LibraryItem> = T['mediaType']
-
-export type MediaByType<T extends LibraryItem['mediaType']> = T extends 'book' ? BookMedia : T extends 'podcast' ? PodcastMedia : never
 
 export function isBookMedia(media: BookMedia | PodcastMedia): media is BookMedia {
   return 'audioFiles' in media || 'numTracks' in media
@@ -1616,10 +1566,6 @@ export interface TasksResponse {
   }
 }
 
-export interface LibraryTaskPayload {
-  libraryId: string
-}
-
 export interface GetNarratorsResponse {
   narrators: NarratorObject[]
 }
@@ -1783,7 +1729,7 @@ export interface PlaybackSession {
 /**
  * Aggregated listening stats from GET /api/me/listening-stats
  */
-export interface ListeningStatsItemAggregate {
+interface ListeningStatsItemAggregate {
   id: string
   timeListening: number
   mediaMetadata: Record<string, unknown>
@@ -1804,7 +1750,7 @@ export interface YearStatsNameTime {
   time: number
 }
 
-export interface YearStatsGenreTime {
+interface YearStatsGenreTime {
   genre: string
   time: number
 }
@@ -1866,7 +1812,7 @@ export interface GetOpenListeningSessionsResponse {
 /**
  * Payload for starting a playback session
  */
-export interface StartSessionDeviceInfo {
+interface StartSessionDeviceInfo {
   clientName: string
   deviceId: string
 }
@@ -1898,7 +1844,7 @@ export interface GetLoggerDataResponse {
 // PODCAST RSS FEEDS
 // ============================================================================
 
-export interface RssPodcastChapter {
+interface RssPodcastChapter {
   id: number
   title: string
   start: number
@@ -1926,7 +1872,7 @@ export interface RssPodcastEpisode {
   chapters: RssPodcastChapter[]
 }
 
-export interface RssPodcastMetadata {
+interface RssPodcastMetadata {
   title: string
   language: string
   explicit: string
@@ -1951,7 +1897,7 @@ export interface FetchPodcastFeedResponse {
   podcast: RssPodcast
 }
 
-export interface PodcastTitleInLibrary {
+interface PodcastTitleInLibrary {
   title: string
   itunesId: string | number | null
   libraryItemId: string
@@ -1978,7 +1924,7 @@ export interface CreatePodcastsFromOpmlPayload {
   autoDownloadEpisodes: boolean
 }
 
-export interface CreatePodcastMetadataPayload {
+interface CreatePodcastMetadataPayload {
   title: string
   author: string
   description: string

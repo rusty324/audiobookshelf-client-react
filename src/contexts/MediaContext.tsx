@@ -1,6 +1,6 @@
 'use client'
 
-import { getExpandedLibraryItemAction } from '@/app/actions/mediaActions'
+import { getPlayableLibraryItemAction } from '@/app/actions/mediaActions'
 import MediaPlayerContainer from '@/components/player/MediaPlayerContainer'
 import { useChromecast } from '@/contexts/ChromecastContext'
 import { useSocketEvent } from '@/contexts/SocketContext'
@@ -113,7 +113,10 @@ export function MediaProvider({ children }: { children: React.ReactNode }) {
 
     const canMorphCover = typeof document !== 'undefined' && document.querySelector('[data-cy="player-cover"]')
     if (canMorphCover) {
-      startViewTransition(apply)
+      startViewTransition(apply, {
+        selectors: ['[data-cy="player-cover"]', '.player-transport-jump-back', '.player-play-btn', '.player-transport-jump-forward'],
+        clipSelectors: ['.player-shell', '.player-right-column']
+      })
     } else {
       apply()
     }
@@ -355,7 +358,7 @@ export function MediaProvider({ children }: { children: React.ReactNode }) {
     async (item: PlayerQueueItem, queueItems: PlayerQueueItem[]) => {
       const isCurrentRequest = beginPlayRequest()
       try {
-        const libraryItem = await getExpandedLibraryItemAction(item.libraryItemId)
+        const libraryItem = await getPlayableLibraryItemAction(item.libraryItemId, item.episodeId)
         if (!isCurrentRequest()) return
         await playItem({
           libraryItem,
@@ -364,9 +367,11 @@ export function MediaProvider({ children }: { children: React.ReactNode }) {
         })
       } catch (error) {
         console.error('[MediaContext] Failed to play queue item', item, error)
+        // e.g. the episode was deleted; a request the user has since replaced fails quietly
+        if (isCurrentRequest()) showToast(t('ToastFailedToLoadData'), { type: 'error' })
       }
     },
-    [beginPlayRequest, playItem]
+    [beginPlayRequest, playItem, showToast, t]
   )
 
   const removeItemFromQueue = useCallback(

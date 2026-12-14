@@ -13,14 +13,13 @@ import { useCardSize } from '@/contexts/CardSizeContext'
 import { useUser } from '@/contexts/UserContext'
 import { usePrimaryInputCanHover } from '@/hooks/useMediaQuery'
 import { useTypeSafeTranslations } from '@/hooks/useTypeSafeTranslations'
-import { mergeClasses } from '@/lib/merge-classes'
 import type { Playlist } from '@/types/api'
 import { BookshelfView } from '@/types/api'
 import { useRouter } from 'next/navigation'
 import { memo, useCallback, useId, useMemo, useState, type KeyboardEvent } from 'react'
 import LoadingSpinner from '../LoadingSpinner'
 
-export interface PlaylistCardProps {
+interface PlaylistCardProps {
   /** The playlist to display */
   playlist: Playlist
   /** View mode (standard or detail) */
@@ -155,10 +154,7 @@ function PlaylistCard(props: PlaylistCardProps) {
                 {!isSelectionMode && moreMenuItems.length > 0 && (
                   <div
                     cy-id="moreButton"
-                    className={mergeClasses(
-                      'absolute inset-e-[0.375em] bottom-[0.375em] cursor-pointer md:block',
-                      'hover:scale-125 hover:[&_.material-symbols]:text-yellow-300!'
-                    )}
+                    className="absolute inset-e-0 bottom-0 cursor-pointer hover:scale-125 md:block hover:[&_.material-symbols]:text-yellow-300!"
                   >
                     <MediaCardMoreMenu
                       items={moreMenuItems}
@@ -219,7 +215,5 @@ function PlaylistCard(props: PlaylistCardProps) {
  * Memoized PlaylistCard component to prevent unnecessary re-renders.
  */
 const MemoizedPlaylistCard = memo(PlaylistCard)
-
-export { MemoizedPlaylistCard as PlaylistCard }
 
 export default MemoizedPlaylistCard

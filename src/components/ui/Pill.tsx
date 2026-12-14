@@ -31,7 +31,7 @@ interface PillProps<T> {
   onEditDone?: (shouldRefocus?: boolean, cancelled?: boolean) => void
 }
 
-export const Pill = <T,>({
+const Pill = <T,>({
   item,
   id,
   isFocused,

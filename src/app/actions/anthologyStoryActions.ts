@@ -1,12 +1,13 @@
 'use server'
 
 import * as api from '@/lib/api'
+import { apiPath } from '@/lib/backendPath'
 import { ApiError } from '@/lib/apiErrors'
 import type { AnthologyStoriesResponse, AnthologyStoryInput, SeriesReadingOrderResponse } from '@/types/api'
 
 /** The stories in an anthology book, in playback order. Empty for a book that is not an anthology. */
 export async function fetchAnthologyStoriesAction(libraryItemId: string): Promise<AnthologyStoriesResponse> {
-  return api.apiRequest<AnthologyStoriesResponse>(`/api/items/${libraryItemId}/stories`)
+  return api.apiRequest<AnthologyStoriesResponse>(apiPath`/api/items/${libraryItemId}/stories`)
 }
 
 /**
@@ -19,7 +20,7 @@ export async function fetchAnthologyStoriesAction(libraryItemId: string): Promis
  */
 export async function saveAnthologyStoriesAction(libraryItemId: string, stories: AnthologyStoryInput[]): Promise<AnthologyStoriesResponse | { error: string }> {
   try {
-    return await api.apiRequest<AnthologyStoriesResponse>(`/api/items/${libraryItemId}/stories`, {
+    return await api.apiRequest<AnthologyStoriesResponse>(apiPath`/api/items/${libraryItemId}/stories`, {
       method: 'PATCH',
       body: JSON.stringify({ stories })
     })
@@ -31,5 +32,5 @@ export async function saveAnthologyStoriesAction(libraryItemId: string, stories:
 
 /** A series' books, anthology stories and missing-book placeholders, merged in reading order. */
 export async function fetchSeriesReadingOrderAction(seriesId: string): Promise<SeriesReadingOrderResponse> {
-  return api.apiRequest<SeriesReadingOrderResponse>(`/api/series/${seriesId}/reading-order`)
+  return api.apiRequest<SeriesReadingOrderResponse>(apiPath`/api/series/${seriesId}/reading-order`)
 }

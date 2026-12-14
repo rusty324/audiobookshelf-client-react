@@ -1,6 +1,7 @@
 'use server'
 
 import * as api from '@/lib/api'
+import { apiPath } from '@/lib/backendPath'
 import type {
   SeriesPlaceholder,
   SeriesPlaceholderBulkResult,
@@ -17,25 +18,25 @@ import type {
  * deleted, so a placeholder resolves itself once the real book is scanned in.
  */
 export async function fetchSeriesPlaceholdersAction(seriesId: string): Promise<SeriesPlaceholdersResponse> {
-  return api.apiRequest<SeriesPlaceholdersResponse>(`/api/series/${seriesId}/placeholders`)
+  return api.apiRequest<SeriesPlaceholdersResponse>(apiPath`/api/series/${seriesId}/placeholders`)
 }
 
 export async function createSeriesPlaceholderAction(seriesId: string, payload: SeriesPlaceholderInput): Promise<SeriesPlaceholder> {
-  return api.apiRequest<SeriesPlaceholder>(`/api/series/${seriesId}/placeholders`, {
+  return api.apiRequest<SeriesPlaceholder>(apiPath`/api/series/${seriesId}/placeholders`, {
     method: 'POST',
     body: JSON.stringify(payload)
   })
 }
 
 export async function updateSeriesPlaceholderAction(seriesId: string, placeholderId: string, payload: SeriesPlaceholderInput): Promise<SeriesPlaceholder> {
-  return api.apiRequest<SeriesPlaceholder>(`/api/series/${seriesId}/placeholders/${placeholderId}`, {
+  return api.apiRequest<SeriesPlaceholder>(apiPath`/api/series/${seriesId}/placeholders/${placeholderId}`, {
     method: 'PATCH',
     body: JSON.stringify(payload)
   })
 }
 
 export async function deleteSeriesPlaceholderAction(seriesId: string, placeholderId: string): Promise<void> {
-  await api.apiRequest(`/api/series/${seriesId}/placeholders/${placeholderId}`, {
+  await api.apiRequest(apiPath`/api/series/${seriesId}/placeholders/${placeholderId}`, {
     method: 'DELETE'
   })
 }
@@ -45,7 +46,7 @@ export async function deleteSeriesPlaceholderAction(seriesId: string, placeholde
  * imperfect, so nothing is written until the user picks from the result.
  */
 export async function fetchSeriesPlaceholderSuggestionsAction(seriesId: string): Promise<SeriesPlaceholderSuggestionsResponse> {
-  return api.apiRequest<SeriesPlaceholderSuggestionsResponse>(`/api/series/${seriesId}/placeholder-suggestions`)
+  return api.apiRequest<SeriesPlaceholderSuggestionsResponse>(apiPath`/api/series/${seriesId}/placeholder-suggestions`)
 }
 
 /**
@@ -53,7 +54,7 @@ export async function fetchSeriesPlaceholderSuggestionsAction(seriesId: string):
  * duplicates, are skipped server side rather than failing the request.
  */
 export async function createSeriesPlaceholdersBulkAction(seriesId: string, placeholders: SeriesPlaceholderInput[]): Promise<SeriesPlaceholderBulkResult> {
-  return api.apiRequest<SeriesPlaceholderBulkResult>(`/api/series/${seriesId}/placeholders/bulk`, {
+  return api.apiRequest<SeriesPlaceholderBulkResult>(apiPath`/api/series/${seriesId}/placeholders/bulk`, {
     method: 'POST',
     body: JSON.stringify({ placeholders })
   })
@@ -64,7 +65,7 @@ export async function createSeriesPlaceholdersBulkAction(seriesId: string, place
  * appears wherever books appear rather than only in the series panel.
  */
 export async function promoteSeriesPlaceholderAction(seriesId: string, placeholderId: string): Promise<{ libraryItemId: string }> {
-  return api.apiRequest<{ libraryItemId: string }>(`/api/series/${seriesId}/placeholders/${placeholderId}/promote`, {
+  return api.apiRequest<{ libraryItemId: string }>(apiPath`/api/series/${seriesId}/placeholders/${placeholderId}/promote`, {
     method: 'POST'
   })
 }

@@ -1,6 +1,7 @@
 'use server'
 
 import * as api from '@/lib/api'
+import { apiPath } from '@/lib/backendPath'
 import { ApiError } from '@/lib/apiErrors'
 import type { Chapter, ShiftChaptersResponse } from '@/types/api'
 
@@ -25,7 +26,7 @@ export async function searchChaptersAction(asin: string, region: string) {
  */
 export async function shiftChapterStartAction(libraryItemId: string, index: number, start: number): Promise<ShiftChaptersResponse | { error: string }> {
   try {
-    return await api.apiRequest<ShiftChaptersResponse>(`/api/items/${libraryItemId}/chapters/shift`, {
+    return await api.apiRequest<ShiftChaptersResponse>(apiPath`/api/items/${libraryItemId}/chapters/shift`, {
       method: 'POST',
       body: JSON.stringify({ index, start })
     })
