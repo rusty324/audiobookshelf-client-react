@@ -132,7 +132,7 @@ function LibraryItemMetadataEditModalBody({
           closeRequestRef={detailsCloseRef}
         />
       ) : selectedSection === 'cover' ? (
-        <CoverEditModalBody stableBodyHeight={false} fillParent />
+        <CoverEditModalBody />
       ) : selectedSection === 'chapters' ? (
         <ChaptersEditModalBody closeRequestRef={chaptersCloseRef} onPendingChange={onChaptersPendingChange} />
       ) : selectedSection === 'stories' ? (
