@@ -1,0 +1,29 @@
+# Fork-only: on a merge to master, rebuild ghcr.io/rusty324/audiobookshelf-fork-react
+# (server fork master + this commit) so Watchtower on hpnas can pick it up.
+# The build itself lives in the server fork: rusty324/audiobookshelf/.github/workflows/fork-images.yml
+# and its docs/fork-auto-update.md.
+#
+# One-time setup: the GHCR package audiobookshelf-fork-react must give this repository
+# write access (package settings > Manage Actions access).
+
+name: Fork image (GHCR)
+
+on:
+  push:
+    branches: [master]
+    paths-ignore:
+      - '**.md'
+      - cypress/**
+      - .github/workflows/ci.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  packages: write
+
+jobs:
+  build:
+    if: ${{ github.repository == 'rusty324/audiobookshelf-client-react' }}
+    uses: rusty324/audiobookshelf/.github/workflows/fork-images.yml@master
+    with:
+      images: react
