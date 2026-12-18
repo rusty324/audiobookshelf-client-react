@@ -16,7 +16,7 @@ import { useTypeSafeTranslations } from '@/hooks/useTypeSafeTranslations'
 import { isLibraryIssuesPage } from '@/hooks/useLibraryRouteGuard'
 import { BookshelfEntity, BookshelfView, EntityType } from '@/types/api'
 import { usePathname } from 'next/navigation'
-import { ReactNode, useEffect, useMemo, useRef, useState } from 'react'
+import { ReactNode, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import LibraryEmptyState from '../LibraryEmptyState'
 import { ENTITY_CONFIGS } from './entity-config'
 
@@ -27,9 +27,11 @@ interface BookshelfClientProps {
   registerToolbar?: boolean
   /** Rendered after the shelves, inside this component's scroll container. */
   footer?: ReactNode
+  /** Rendered above the shelves, inside this component's scroll container, so it scrolls away with them. */
+  header?: ReactNode
 }
 
-export default function BookshelfClient({ entityType, queryOverride, registerToolbar = true, footer }: BookshelfClientProps) {
+export default function BookshelfClient({ entityType, queryOverride, registerToolbar = true, footer, header }: BookshelfClientProps) {
   const t = useTypeSafeTranslations()
   const pathname = usePathname()
   const { library, setItemCount, orderBy, collapseSeries, showSubtitles, seriesSortBy, authorSortBy, updateSetting, filterBy, bookshelfView, setNumIssues } =
@@ -144,6 +146,33 @@ export default function BookshelfClient({ entityType, queryOverride, registerToo
       containerHeight: dimensions.height
     })
 
+  // The header sits above the shelves, so shelf visibility is worked out from
+  // the scroll position less its height. Without a header this is a no-op.
+  const headerRef = useRef<HTMLDivElement>(null)
+  const [headerHeight, setHeaderHeight] = useState(0)
+  const hasHeader = Boolean(header)
+
+  useEffect(() => {
+    if (!hasHeader || !headerRef.current) {
+      setHeaderHeight(0)
+      return
+    }
+    const observer = new ResizeObserver((entries) => {
+      for (const entry of entries) {
+        setHeaderHeight(entry.borderBoxSize?.[0]?.blockSize ?? entry.contentRect.height)
+      }
+    })
+    observer.observe(headerRef.current)
+    return () => observer.disconnect()
+  }, [hasHeader])
+
+  const handleShelfScroll = useCallback((scrollTop: number) => handleScroll(Math.max(0, scrollTop - headerHeight)), [handleScroll, headerHeight])
+
+  // Re-run visibility when the header's height changes under a still scroll position
+  useEffect(() => {
+    if (hasHeader && containerRef.current) handleShelfScroll(containerRef.current.scrollTop)
+  }, [hasHeader, handleShelfScroll])
+
   // Use custom hook for persistent scroll logic
   const { handleScroll: handlePersistentScroll } = usePersistentScroll({
     scrollKey,
@@ -189,7 +218,7 @@ export default function BookshelfClient({ entityType, queryOverride, registerToo
     shelfHeight,
     containerHeight: dimensions.height,
     reconcilePagesAfterUpdate,
-    handleScroll,
+    handleScroll: handleShelfScroll,
     isRandomSort
   })
 
@@ -309,7 +338,7 @@ export default function BookshelfClient({ entityType, queryOverride, registerToo
       style={{ fontSize: sizeMultiplier + 'rem' }}
       onScroll={(e) => {
         const scrollTop = e.currentTarget.scrollTop
-        handleScroll(scrollTop)
+        handleShelfScroll(scrollTop)
         handlePersistentScroll(scrollTop)
       }}
     >
@@ -317,6 +346,8 @@ export default function BookshelfClient({ entityType, queryOverride, registerToo
       <div ref={dummyCardRef} className="w-max" style={{ position: 'absolute', visibility: 'hidden', top: 0, left: 0, zIndex: -1 }} aria-hidden="true">
         <config.SkeletonComponent bookshelfView={bookshelfView} seriesSortBy={seriesSortBy} showSubtitles={showSubtitles} orderBy={orderBy} />
       </div>
+
+      {header && <div ref={headerRef}>{header}</div>}
 
       {/* Error State */}
       {error && (

@@ -1,18 +1,21 @@
 'use client'
 
 import BookshelfClient from '@/app/(main)/library/[library]/[entityType]/BookshelfClient'
+import { fetchSeriesReadingOrderAction } from '@/app/actions/anthologyStoryActions'
 import { markSeriesFinishedAction, readdSeriesToContinueListeningAction } from '@/app/actions/mediaActions'
 import RssFeedOpenCloseModal from '@/components/modals/RssFeedOpenCloseModal'
+import SeriesReadingOrderEditModal from '@/components/modals/SeriesReadingOrderEditModal'
 import ConfirmDialog from '@/components/widgets/ConfirmDialog'
 import SeriesPlaceholders from '@/components/widgets/SeriesPlaceholders'
 import SeriesReadingOrder from '@/components/widgets/SeriesReadingOrder'
+import SeriesReadingOrderHeader from '@/components/widgets/SeriesReadingOrderHeader'
 import { useLibrary } from '@/contexts/LibraryContext'
 import { useSocketEvent } from '@/contexts/SocketContext'
 import { useGlobalToast } from '@/contexts/ToastContext'
 import { useUser } from '@/contexts/UserContext'
 import { useTypeSafeTranslations } from '@/hooks/useTypeSafeTranslations'
 import { filterEncode } from '@/lib/filterUtils'
-import { RssFeed, Series } from '@/types/api'
+import { RssFeed, Series, SeriesReadingOrderResponse, SeriesReadingOrderType, StoredSeriesReadingOrderType } from '@/types/api'
 import { useRouter } from 'next/navigation'
 import { useCallback, useEffect, useLayoutEffect, useMemo, useState, useTransition } from 'react'
 
@@ -20,12 +23,53 @@ interface SeriesClientProps {
   series: Series
 }
 
+const readingOrderTypes: SeriesReadingOrderType[] = ['series', 'publication', 'chronological', 'custom']
+
+/** The server's book grid sort for each order; series order is the grid's default. */
+const gridSortForOrder: Record<SeriesReadingOrderType, string | null> = {
+  series: null,
+  publication: 'seriesOrder.publication',
+  chronological: 'seriesOrder.chronological',
+  custom: 'seriesOrder.custom'
+}
+
+/** The chosen order is remembered per series, on this device. */
+const readingOrderStorageKey = (seriesId: string) => `series-reading-order-${seriesId}`
+
+function readStoredReadingOrder(seriesId: string): SeriesReadingOrderType {
+  try {
+    const value = localStorage.getItem(readingOrderStorageKey(seriesId))
+    return readingOrderTypes.includes(value as SeriesReadingOrderType) ? (value as SeriesReadingOrderType) : 'series'
+  } catch {
+    return 'series'
+  }
+}
+
 export default function SeriesClient({ series: seriesProp }: SeriesClientProps) {
   const router = useRouter()
   const t = useTypeSafeTranslations()
   const { showToast } = useGlobalToast()
   const { library, collapseBookSeries, showSubtitles, updateSetting, setDetailToolbarTitle, setContextMenuItems, setContextMenuActionHandler } = useLibrary()
-  const { user, userMediaProgress, userIsAdminOrUp } = useUser()
+  const { user, userMediaProgress, userIsAdminOrUp, userCanUpdate } = useUser()
+
+  // Null until read from storage after mount, so the grid loads once, in the right order
+  const [readingOrder, setReadingOrder] = useState<SeriesReadingOrderType | null>(null)
+
+  useEffect(() => {
+    setReadingOrder(readStoredReadingOrder(seriesProp.id))
+  }, [seriesProp.id])
+
+  const changeReadingOrder = useCallback(
+    (order: SeriesReadingOrderType) => {
+      setReadingOrder(order)
+      try {
+        localStorage.setItem(readingOrderStorageKey(seriesProp.id), order)
+      } catch {
+        // Storage unavailable: the choice lasts for this visit only
+      }
+    },
+    [seriesProp.id]
+  )
 
   const seriesBooksQuery = useMemo(() => {
     const params = new URLSearchParams()
@@ -33,12 +77,37 @@ export default function SeriesClient({ series: seriesProp }: SeriesClientProps) 
     if (collapseBookSeries) {
       params.set('collapseseries', '1')
     }
+    const sort = readingOrder ? gridSortForOrder[readingOrder] : null
+    if (sort) {
+      params.set('sort', sort)
+    }
 
     return params.toString()
-  }, [seriesProp.id, collapseBookSeries])
+  }, [seriesProp.id, collapseBookSeries, readingOrder])
 
   const [series, setSeries] = useState(seriesProp)
   const [readingOrderReloadKey, setReadingOrderReloadKey] = useState(0)
+  // Bumped when a saved order changes, to reload the grid under the same query
+  const [gridVersion, setGridVersion] = useState(0)
+  const [readingOrderData, setReadingOrderData] = useState<SeriesReadingOrderResponse | null>(null)
+  const [editOrderOpen, setEditOrderOpen] = useState(false)
+
+  useEffect(() => {
+    if (!readingOrder) return
+    let cancelled = false
+    fetchSeriesReadingOrderAction(seriesProp.id, readingOrder)
+      .then((data) => {
+        if (!cancelled) setReadingOrderData(data)
+      })
+      .catch((error) => {
+        console.error('Failed to load series reading order', error)
+      })
+    return () => {
+      cancelled = true
+    }
+  }, [seriesProp.id, readingOrder, readingOrderReloadKey])
+
+  const editableOrder: StoredSeriesReadingOrderType | null = readingOrder === 'chronological' || readingOrder === 'custom' ? readingOrder : null
   const [markSeriesConfirmOpen, setMarkSeriesConfirmOpen] = useState(false)
 
   useEffect(() => {
@@ -218,17 +287,44 @@ export default function SeriesClient({ series: seriesProp }: SeriesClientProps) 
           slot rather than after it: the bookshelf owns the scroll container,
           and its shelves are virtualized and absolutely positioned, so entries
           cannot be interleaved with the books. */}
-      <BookshelfClient
-        entityType="items"
-        queryOverride={seriesBooksQuery}
-        registerToolbar={false}
-        footer={
-          <>
-            <SeriesReadingOrder libraryId={library.id} seriesId={series.id} reloadKey={readingOrderReloadKey} />
-            <SeriesPlaceholders seriesId={series.id} onPromoted={() => router.refresh()} onChanged={() => setReadingOrderReloadKey((key) => key + 1)} />
-          </>
-        }
-      />
+      {readingOrder && (
+        <BookshelfClient
+          key={gridVersion}
+          entityType="items"
+          queryOverride={seriesBooksQuery}
+          registerToolbar={false}
+          header={
+            <SeriesReadingOrderHeader
+              seriesName={series.name}
+              order={readingOrder}
+              onOrderChange={changeReadingOrder}
+              storedOrders={readingOrderData?.storedOrders ?? null}
+              canEdit={userCanUpdate}
+              onEdit={() => setEditOrderOpen(true)}
+            />
+          }
+          footer={
+            <>
+              <SeriesReadingOrder libraryId={library.id} entries={readingOrderData?.entries ?? []} hasStories={!!readingOrderData?.hasStories} />
+              <SeriesPlaceholders seriesId={series.id} onPromoted={() => router.refresh()} onChanged={() => setReadingOrderReloadKey((key) => key + 1)} />
+            </>
+          }
+        />
+      )}
+
+      {editableOrder && (
+        <SeriesReadingOrderEditModal
+          isOpen={editOrderOpen}
+          onClose={() => setEditOrderOpen(false)}
+          seriesId={series.id}
+          orderType={editableOrder}
+          isStored={!!readingOrderData?.storedOrders?.includes(editableOrder)}
+          onChanged={() => {
+            setReadingOrderReloadKey((key) => key + 1)
+            setGridVersion((version) => version + 1)
+          }}
+        />
+      )}
 
       <RssFeedOpenCloseModal
         isOpen={rssFeedModalOpen}
