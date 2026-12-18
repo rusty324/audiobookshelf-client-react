@@ -31,6 +31,7 @@ import { getMediaCardModalNavigationContext } from '@/lib/bookshelfNavigationCon
 import { getPlaceholderCoverUrl } from '@/lib/coverUtils'
 import { getMediaCardEpisodeEditNavigationContext } from '@/lib/episodeEditNavigation'
 import { getEbookFormat } from '@/lib/ereader/ereaderEbook'
+import { getItemPageHref, saveItemNavigationList } from '@/lib/itemPageNavigation'
 import { computeProgress } from '@/lib/mediaProgress'
 import type { ShelfNavigationEntity } from '@/lib/shelfNavigationEntity'
 import type { BookMedia, EReaderDevice, LibraryItem, MediaProgress, PodcastEpisode, PodcastMedia } from '@/types/api'
@@ -435,8 +436,10 @@ function MediaCard(props: MediaCardProps) {
       setBoundModal(<ViewEpisodeModal key={`view-episode-modal-${episode.id}`} isOpen navCtx={navCtx} onClose={clearBoundModal} />)
       return
     }
+    // Remember the list this card belongs to so the item page can offer prev/next within it
+    const navKey = saveItemNavigationList(getMediaCardModalNavigationContext(libraryItem.id, shelfEntities, entityIndex).entityIds)
     startNavigationTransition(() => {
-      router.push(`/library/${libraryItem.libraryId}/item/${libraryItem.id}`)
+      router.push(getItemPageHref(libraryItem.libraryId, libraryItem.id, navKey))
     })
   }, [clearBoundModal, closeMoreMenu, entityIndex, episode, libraryItem, router, setBoundModal, shelfEntities, startNavigationTransition])
 
