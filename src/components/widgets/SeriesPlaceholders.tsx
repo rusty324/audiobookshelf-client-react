@@ -125,18 +125,21 @@ export default function SeriesPlaceholders({ seriesId, onPromoted, onChanged }: 
 
     startSaveTransition(async () => {
       try {
-        if (editingId) {
-          await updateSeriesPlaceholderAction(seriesId, editingId, payload)
-        } else {
-          await createSeriesPlaceholderAction(seriesId, payload)
+        const result = editingId ? await updateSeriesPlaceholderAction(seriesId, editingId, payload) : await createSeriesPlaceholderAction(seriesId, payload)
+        // A 409 carries a specific reason - already owned, or already listed -
+        // which is more useful than a generic failure. Keep the form open so
+        // the entry can be corrected.
+        if ('error' in result) {
+          showToast(result.error || t('ToastSeriesPlaceholderFailed'), { type: 'error' })
+          return
         }
         closeForm()
         await loadPlaceholders(true)
       } catch (error) {
-        // A 409 carries a specific reason - already owned, or already listed -
-        // which is more useful than a generic failure
-        const message = error instanceof Error && error.message ? error.message : t('ToastSeriesPlaceholderFailed')
-        showToast(message, { type: 'error' })
+        // Anything thrown from a server action arrives redacted in production,
+        // so its message is not worth showing
+        console.error('Failed to save series placeholder', error)
+        showToast(t('ToastSeriesPlaceholderFailed'), { type: 'error' })
       }
     })
   }, [closeForm, editingId, form, loadPlaceholders, seriesId, showToast, t])
@@ -213,14 +216,18 @@ export default function SeriesPlaceholders({ seriesId, onPromoted, onChanged }: 
     const target = promoteTarget
     startMutateTransition(async () => {
       try {
-        await promoteSeriesPlaceholderAction(seriesId, target.id)
+        const result = await promoteSeriesPlaceholderAction(seriesId, target.id)
+        if ('error' in result) {
+          showToast(result.error || t('ToastPromotePlaceholderFailed'), { type: 'error' })
+          return
+        }
         setPromoteTarget(null)
         showToast(t('ToastPlaceholderPromoted'), { type: 'success' })
         await loadPlaceholders(true)
         onPromoted?.()
       } catch (error) {
-        const message = error instanceof Error && error.message ? error.message : t('ToastPromotePlaceholderFailed')
-        showToast(message, { type: 'error' })
+        console.error('Failed to promote series placeholder', error)
+        showToast(t('ToastPromotePlaceholderFailed'), { type: 'error' })
       }
     })
   }, [loadPlaceholders, onPromoted, promoteTarget, seriesId, showToast, t])
