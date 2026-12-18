@@ -271,7 +271,7 @@ function ChaptersEditContent({ libraryItem, closeRequestRef, onPendingChange, on
               <div className="w-full min-w-0 md:w-auto">
                 <FindChaptersPanel metadata={media.metadata} onResult={handleLookupResult} requestProceed={requestConfirmIfDirty} />
               </div>
-              <div className="flex w-full shrink-0 items-end justify-between gap-2 md:contents">
+              <div className="flex w-full shrink-0 flex-wrap items-end gap-2 md:contents">
                 <ShiftTimesFields
                   shiftAmount={shiftAmount}
                   applyDisabled={!shiftAmount || newChapters.length <= 1}
