@@ -114,6 +114,7 @@ describe('<ContextMenu />', () => {
   })
 
   it('applies custom menu width', () => {
+    cy.viewport(1280, 800) // desktop: 800x600 counts as phone landscape
     const customWidth = 200
     cy.mount(<TestWrapper items={mockItems} menuWidth={customWidth} />)
     cy.get('[cy-id="trigger-button"]').click()
@@ -121,10 +122,27 @@ describe('<ContextMenu />', () => {
   })
 
   it('applies auto width with minimum width', () => {
+    cy.viewport(1280, 800)
     const minWidth = 150
     cy.mount(<TestWrapper items={mockItems} autoWidth={true} menuWidth={minWidth} />)
     cy.get('[cy-id="trigger-button"]').click()
     cy.get('[cy-id="menu"]').should('have.css', 'min-width', `${minWidth}px`)
+  })
+
+  it('uses compact rows on desktop', () => {
+    cy.viewport(1280, 800)
+    cy.mount(<TestWrapper items={mockItems} />)
+    cy.get('[cy-id="trigger-button"]').click()
+    cy.get('[cy-id="action-item"]').first().should('have.css', 'height', '28px')
+  })
+
+  it('uses touch-sized rows and a wider menu on phones', () => {
+    cy.viewport(390, 844)
+    cy.mount(<TestWrapper items={mockItems} menuWidth={100} />)
+    cy.get('[cy-id="trigger-button"]').click()
+    cy.get('[cy-id="menu"]').should('have.css', 'width', '130px')
+    cy.get('[cy-id="action-item"]').first().should('have.css', 'height', '44px')
+    cy.get('[cy-id="parent-item"]').first().should('have.css', 'height', '44px')
   })
 
   it('applies right alignment by default', () => {
