@@ -1121,6 +1121,16 @@ export async function rescanLibraryItem(libraryItemId: string): Promise<{ result
 }
 
 /**
+ * Fork: move a book's files into an [author]/[series]/[title] folder and re-sync it.
+ * The server answers NOCHANGE when the book is already there.
+ */
+export async function organizeLibraryItem(libraryItemId: string): Promise<{ result: 'UPDATED' | 'UPTODATE' | 'REMOVED' | 'NOCHANGE' | null }> {
+  return apiRequest<{ result: 'UPDATED' | 'UPTODATE' | 'REMOVED' | 'NOCHANGE' | null }>(apiPath`/api/items/${libraryItemId}/organize`, {
+    method: 'POST'
+  })
+}
+
+/**
  * Send an ebook to a configured e-reader device
  */
 export async function sendEbookToDevice(payload: { libraryItemId: string; deviceName: string }): Promise<void> {

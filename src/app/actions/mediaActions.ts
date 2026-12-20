@@ -1,6 +1,7 @@
 'use server'
 
 import * as api from '@/lib/api'
+import { ApiError } from '@/lib/apiErrors'
 import {
   BatchGetPodcastEpisodesItem,
   BatchUpdatePodcastEpisodePayload,
@@ -48,6 +49,22 @@ export async function batchUpdateLibraryItemsAction(payload: BatchUpdateLibraryI
 
 export async function rescanLibraryItemAction(libraryItemId: string) {
   return api.rescanLibraryItem(libraryItemId)
+}
+
+/**
+ * Fork server action: organize a book into an [author]/[series]/[title] folder.
+ * A refusal (no title, target exists, ...) comes back as { error } with the server's
+ * reason, because a throw from a server action reaches the browser without its message.
+ */
+export async function organizeLibraryItemAction(libraryItemId: string) {
+  try {
+    return await api.organizeLibraryItem(libraryItemId)
+  } catch (error) {
+    if (error instanceof ApiError && (error.status === 400 || error.status === 404 || error.status === 409 || error.status === 500)) {
+      return { error: error.message }
+    }
+    throw error
+  }
 }
 
 export async function sendEbookToDeviceAction(payload: { libraryItemId: string; deviceName: string }) {
