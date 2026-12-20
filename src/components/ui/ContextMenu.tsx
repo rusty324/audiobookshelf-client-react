@@ -1,12 +1,18 @@
 'use client'
 
 import { useModalRef } from '@/contexts/ModalContext'
+import { useMediaQuery } from '@/hooks/useMediaQuery'
 import { useTypeSafeTranslations } from '@/hooks/useTypeSafeTranslations'
 import { mergeClasses } from '@/lib/merge-classes'
 import { type Placement, autoUpdate, flip, offset, shift, useFloating } from '@floating-ui/react-dom'
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import Tooltip from './Tooltip'
+
+/** Row sizing: compact on desktop, touch-sized (44px rows, larger text) on phones */
+const ITEM_SIZE_CLASS = 'px-2 py-1.5 text-xs max-sm:min-h-11 max-sm:px-3 max-sm:py-2.5 max-sm:text-sm'
+/** Phones get wider menus so the larger text doesn't wrap at widths tuned for desktop */
+const MOBILE_MENU_WIDTH_SCALE = 1.3
 
 interface ContextMenuSubitem<T = string> {
   text: string
@@ -51,7 +57,7 @@ interface ContextMenuProps<T = string> {
 export default function ContextMenu<T = string>({
   items,
   isOpen,
-  menuWidth = 96,
+  menuWidth: menuWidthProp = 96,
   menuAlign = 'right',
   autoWidth = false,
   className,
@@ -68,6 +74,8 @@ export default function ContextMenu<T = string>({
   triggerRef
 }: ContextMenuProps<T>) {
   const t = useTypeSafeTranslations()
+  const isMobile = useMediaQuery('max-sm')
+  const menuWidth = isMobile ? Math.round(menuWidthProp * MOBILE_MENU_WIDTH_SCALE) : menuWidthProp
   const modalRef = useModalRef()
   const portalContainerRef = modalRef || undefined
 
@@ -136,6 +144,8 @@ export default function ContextMenu<T = string>({
   // Horizontal nudge (px) that keeps a submenu on screen when neither side has room for it (phones)
   const [submenuShift, setSubmenuShift] = useState(0)
   const submenuShiftRef = useRef(0)
+  // Offset (px) of the open submenu from the top of the menu, measured from its parent row
+  const [submenuTop, setSubmenuTop] = useState(0)
   const submenuWidth = useMemo(() => (autoWidth ? undefined : menuWidth), [autoWidth, menuWidth])
   // Track the actual width of the menu
   const [menuActualWidth, setMenuActualWidth] = useState(menuWidth)
@@ -208,6 +218,14 @@ export default function ContextMenu<T = string>({
     // Submenu width isn't known until it opens (autoWidth tools items can be wider than the parent menu)
     const submenuEl = ref.current.querySelector<HTMLElement>('[role="menu"]')
     if (submenuEl) {
+      // Line the submenu up with its parent row (rows are taller on phones, and can wrap)
+      const parentEl = ref.current.querySelector<HTMLElement>(`#${CSS.escape(`${menuId}-item-${openSubmenuIndex}`)}`)
+      if (parentEl) {
+        const menuPaddingTop = parseFloat(getComputedStyle(ref.current).paddingTop) || 0
+        // A nudged submenu covers part of the parent menu, so it drops one row to leave its own item visible to tap closed
+        const nudged = submenuShiftRef.current !== 0
+        setSubmenuTop(parentEl.offsetTop - menuPaddingTop + (nudged ? parentEl.offsetHeight : 0))
+      }
       // Where it sits before any nudge
       const rect = submenuEl.getBoundingClientRect()
       const left = rect.left - submenuShiftRef.current
@@ -231,7 +249,7 @@ export default function ContextMenu<T = string>({
     applyShift(0)
     setOpenSubmenuLeft(window.innerWidth - boundingRect.right < (submenuWidth || actualWidth) + 5)
     // x/y: floating-ui resolves position asynchronously; remeasure after the menu leaves 0,0
-  }, [isOpen, openSubmenuIndex, openSubmenuLeft, menuWidth, autoWidth, submenuWidth, ref, x, y])
+  }, [isOpen, openSubmenuIndex, openSubmenuLeft, menuWidth, autoWidth, submenuWidth, ref, menuId, submenuShift, x, y])
 
   const menuItems = items.map((item, index) =>
     item.subitems ? (
@@ -244,7 +262,7 @@ export default function ContextMenu<T = string>({
           aria-label={`${item.text}, submenu`}
           id={`${menuId}-item-${index}`}
           className={mergeClasses(
-            'hover:bg-foreground/5 text-foreground flex w-full cursor-default items-center justify-between gap-2 px-2 py-1.5 text-xs',
+            `hover:bg-foreground/5 text-foreground flex w-full cursor-default items-center justify-between gap-2 ${ITEM_SIZE_CLASS}`,
             openSubmenuIndex === index ? 'bg-foreground/5' : '',
             focusedIndex === index && focusedSubIndex === -1 ? 'bg-foreground/10' : ''
           )}
@@ -255,7 +273,7 @@ export default function ContextMenu<T = string>({
           tabIndex={-1}
         >
           <p className={mergeClasses(autoWidth && 'whitespace-nowrap')}>{item.text}</p>
-          <span className="material-symbols shrink-0 text-sm leading-none" aria-hidden>
+          <span className="material-symbols shrink-0 text-sm leading-none max-sm:text-lg" aria-hidden>
             arrow_right
           </span>
         </button>
@@ -275,9 +293,7 @@ export default function ContextMenu<T = string>({
             style={{
               // Pin to the parent edge so a wide submenu can't extend past the side it opened on
               ...(openSubmenuLeft ? { right: 'calc(100% - 1px)', left: 'auto' } : { left: `${menuActualWidth - 0.5}px` }),
-              // index * (text-xs line-height + py-1.5); a nudged submenu covers part of the parent menu,
-              // so it drops one row to leave its own item visible to tap closed
-              top: `${(index + (submenuShift ? 1 : 0)) * 28}px`,
+              top: `${submenuTop}px`,
               ...(submenuShift ? { transform: `translateX(${submenuShift}px)` } : {}),
               ...(autoWidth ? { minWidth: `${menuWidth}px` } : { width: `${submenuWidth}px` })
             }}
@@ -291,7 +307,7 @@ export default function ContextMenu<T = string>({
                   aria-label={subitem.text}
                   id={`${menuId}-subitem-${index}-${subitemIndex}`}
                   className={mergeClasses(
-                    'hover:bg-foreground/5 text-foreground flex w-full cursor-pointer items-center px-2 py-1.5 text-xs',
+                    `hover:bg-foreground/5 text-foreground flex w-full cursor-pointer items-center ${ITEM_SIZE_CLASS}`,
                     focusedSubIndex === subitemIndex && focusedSubIndex !== -1 ? 'bg-foreground/10' : ''
                   )}
                   onMouseDown={(e) => e.preventDefault()}
@@ -310,7 +326,7 @@ export default function ContextMenu<T = string>({
                 role="menuitem"
                 aria-label={t('LabelNoItems')}
                 id={`${menuId}-subitem-${index}-no-items`}
-                className="text-disabled flex w-full cursor-default items-center px-2 py-1.5 text-xs"
+                className={`text-disabled flex w-full cursor-default items-center ${ITEM_SIZE_CLASS}`}
                 disabled
                 tabIndex={-1}
               >
@@ -331,7 +347,7 @@ export default function ContextMenu<T = string>({
             id={`${menuId}-item-${index}`}
             disabled={item.disabled}
             className={mergeClasses(
-              'flex w-full items-center px-2 py-1.5 text-xs',
+              `flex w-full items-center ${ITEM_SIZE_CLASS}`,
               item.disabled ? 'text-disabled cursor-default' : 'hover:bg-foreground/5 text-foreground cursor-pointer',
               !item.disabled && focusedIndex === index && focusedSubIndex === -1 ? 'bg-foreground/10' : ''
             )}

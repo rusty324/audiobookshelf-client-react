@@ -2,12 +2,52 @@
 
 import { useTypeSafeTranslations } from '@/hooks/useTypeSafeTranslations'
 import { mergeClasses } from '@/lib/merge-classes'
+import {
+  closestCenter,
+  DndContext,
+  MouseSensor,
+  pointerWithin,
+  TouchSensor,
+  useSensor,
+  useSensors,
+  type CollisionDetection,
+  type DragEndEvent
+} from '@dnd-kit/core'
+import { SortableContext, useSortable, type SortingStrategy } from '@dnd-kit/sortable'
+import { CSS } from '@dnd-kit/utilities'
 import React, { useEffect, useId, useMemo, useRef, useState } from 'react'
 import type { DropdownMenuItem } from './DropdownMenu'
 import DropdownMenu from './DropdownMenu'
 import InputWrapper from './InputWrapper'
 import Label from './Label'
-import Pill from './Pill'
+import Pill, { type PillSortableProps } from './Pill'
+
+/**
+ * The pill under the finger or pointer wins. Pills differ in width and wrap
+ * across lines, so comparing centers alone often picks the dragged pill's own
+ * slot when it is dropped on the start of a wide neighbour.
+ */
+const pillCollisionDetection: CollisionDetection = (args) => {
+  const underPointer = pointerWithin(args)
+  return underPointer.length ? underPointer : closestCenter(args)
+}
+
+/**
+ * Other pills stay put while one is dragged, and the pill it would land on is
+ * outlined instead. Sliding them into place (dnd-kit's rect strategy) assumes
+ * items of equal size, and with pills of different widths it overlaps them.
+ */
+const keepPillsInPlace: SortingStrategy = () => null
+
+/**
+ * Connects one pill to the surrounding SortableContext. A separate component
+ * because `useSortable` is a hook and pills are rendered in a loop.
+ */
+function SortablePillSlot({ id, disabled, children }: { id: string; disabled: boolean; children: (sortable: PillSortableProps) => React.ReactNode }) {
+  const { setNodeRef, listeners, transform, isDragging, isOver, active } = useSortable({ id, disabled })
+  const style: React.CSSProperties = { transform: CSS.Translate.toString(transform) }
+  return <>{children({ setNodeRef, listeners, style, isDragging, isDropTarget: isOver && !!active && active.id !== id })}</>
+}
 
 export interface MultiSelectItem<T = string> {
   value: string
@@ -224,6 +264,22 @@ export function MultiSelect<T = string>({
   const moveItem = (fromIndex: number, toIndex: number) => {
     if (toIndex < 0 || toIndex >= selectedItems.length || fromIndex === toIndex) return
     onItemMoved?.(fromIndex, toIndex)
+  }
+
+  // Drag to reorder. A mouse drag starts after 5px of movement, so clicks still work.
+  // A touch drag starts after a 250ms press, so swiping across the pills still scrolls the page.
+  const dragSensors = useSensors(
+    useSensor(MouseSensor, { activationConstraint: { distance: 5 } }),
+    useSensor(TouchSensor, { activationConstraint: { delay: 250, tolerance: 8 } })
+  )
+  const canDrag = canReorder && editingPillIndex === null
+
+  const handleDragEnd = ({ active, over }: DragEndEvent) => {
+    if (!over || active.id === over.id) return
+    const fromIndex = selectedItems.findIndex((i) => i.value === active.id)
+    const toIndex = selectedItems.findIndex((i) => i.value === over.id)
+    if (fromIndex === -1 || toIndex === -1) return
+    moveItem(fromIndex, toIndex)
   }
 
   const validate = (content: T): boolean => {
@@ -580,6 +636,35 @@ export function MultiSelect<T = string>({
     }
   }
 
+  const renderPill = (item: MultiSelectItem<T>, idx: number, sortable?: PillSortableProps) => (
+    <Pill
+      key={item.value}
+      sortable={sortable}
+      id={`${multiSelectId}-pill-${idx}`}
+      item={item.content}
+      onMutate={onMutate}
+      onValidate={onValidate}
+      onValidationError={onValidationError}
+      getEditableText={getEditableText}
+      getReadOnlyPrefix={getReadOnlyPrefix}
+      getFullText={getFullText}
+      isFocused={focusIndex === idx - selectedItemValues.length}
+      isEditing={editingPillIndex === idx}
+      disabled={disabled}
+      showEditButton={showEdit}
+      showMoveButtons={canReorder}
+      canMoveUp={idx > 0}
+      canMoveDown={idx < selectedItems.length - 1}
+      onMoveUp={() => moveItem(idx, idx - 1)}
+      onMoveDown={() => moveItem(idx, idx + 1)}
+      onClick={() => focusPill(idx)}
+      onEditButtonClick={() => setEditingPillIndex(idx)}
+      onEdit={(editedPillItem) => handlePillEdit(editedPillItem, idx)}
+      onRemove={() => removeItem(item.value)}
+      onEditDone={handlePillEditDone}
+    />
+  )
+
   const inputId = `${multiSelectId}-input`
 
   return (
@@ -598,33 +683,19 @@ export function MultiSelect<T = string>({
             onClick={handleInputWrapperClick}
             onMouseDown={(e) => e.preventDefault()}
           >
-            {selectedItems.map((item, idx) => (
-              <Pill
-                key={item.value}
-                id={`${multiSelectId}-pill-${idx}`}
-                item={item.content}
-                onMutate={onMutate}
-                onValidate={onValidate}
-                onValidationError={onValidationError}
-                getEditableText={getEditableText}
-                getReadOnlyPrefix={getReadOnlyPrefix}
-                getFullText={getFullText}
-                isFocused={focusIndex === idx - selectedItemValues.length}
-                isEditing={editingPillIndex === idx}
-                disabled={disabled}
-                showEditButton={showEdit}
-                showMoveButtons={canReorder}
-                canMoveUp={idx > 0}
-                canMoveDown={idx < selectedItems.length - 1}
-                onMoveUp={() => moveItem(idx, idx - 1)}
-                onMoveDown={() => moveItem(idx, idx + 1)}
-                onClick={() => focusPill(idx)}
-                onEditButtonClick={() => setEditingPillIndex(idx)}
-                onEdit={(editedPillItem) => handlePillEdit(editedPillItem, idx)}
-                onRemove={() => removeItem(item.value)}
-                onEditDone={handlePillEditDone}
-              />
-            ))}
+            {orderable ? (
+              <DndContext id={`${multiSelectId}-dnd`} sensors={dragSensors} collisionDetection={pillCollisionDetection} onDragEnd={handleDragEnd}>
+                <SortableContext items={selectedItemValues} strategy={keepPillsInPlace} disabled={!canDrag}>
+                  {selectedItems.map((item, idx) => (
+                    <SortablePillSlot key={item.value} id={item.value} disabled={!canDrag}>
+                      {(sortable) => renderPill(item, idx, canDrag ? sortable : undefined)}
+                    </SortablePillSlot>
+                  ))}
+                </SortableContext>
+              </DndContext>
+            ) : (
+              selectedItems.map((item, idx) => renderPill(item, idx))
+            )}
             <span ref={sizerRef} className="invisible absolute px-1 text-sm whitespace-pre">
               {textInput}
             </span>
