@@ -32,6 +32,7 @@ import { Fragment, useCallback, useEffect, useMemo, useState } from 'react'
 import LibraryItemActionButtons from './LibraryItemActionButtons'
 import LibraryItemCover from './LibraryItemCover'
 import LibraryItemDetails from './LibraryItemDetails'
+import LibraryItemPrevNextNav from './LibraryItemPrevNextNav'
 import ListeningLog from '@/components/widgets/ListeningLog'
 import LibraryItemProgressPanel from './LibraryItemProgressPanel'
 import { useLibraryItemPagePlay } from './useLibraryItemPagePlay'
@@ -154,6 +155,7 @@ export default function LibraryItemClient({ libraryItem: initialLibraryItem }: L
       ) : null}
       <div className="relative z-1 p-6 sm:p-8">
         <div className="mx-auto w-full max-w-6xl">
+          <LibraryItemPrevNextNav libraryId={library.id} libraryItemId={libraryItem.id} />
           <div className="flex flex-col gap-6 md:flex-row md:gap-8">
             <div className="mx-auto flex w-full max-w-72 shrink-0 items-start justify-center md:w-52 md:max-w-52 md:justify-start">
               <LibraryItemCover
