@@ -3,7 +3,18 @@
 import { useTypeSafeTranslations } from '@/hooks/useTypeSafeTranslations'
 import { trapTabKey } from '@/lib/focusTrap'
 import { mergeClasses } from '@/lib/merge-classes'
+import type { DraggableSyntheticListeners } from '@dnd-kit/core'
 import React, { useCallback, useEffect, useRef, useState } from 'react'
+
+/** Drag-to-reorder wiring from dnd-kit's `useSortable`, set only on orderable pills. */
+export interface PillSortableProps {
+  setNodeRef: (element: HTMLElement | null) => void
+  listeners: DraggableSyntheticListeners | undefined
+  style: React.CSSProperties
+  isDragging: boolean
+  /** Another pill is being dragged over this one and would take its place. */
+  isDropTarget: boolean
+}
 
 interface PillProps<T> {
   item: T
@@ -18,6 +29,8 @@ interface PillProps<T> {
   canMoveDown?: boolean
   onMoveUp?: () => void
   onMoveDown?: () => void
+  /** Makes the pill draggable to a new position. */
+  sortable?: PillSortableProps
   getEditableText?: (item: T) => string
   getReadOnlyPrefix?: (item: T) => string
   getFullText?: (item: T) => string
@@ -43,6 +56,7 @@ const Pill = <T,>({
   canMoveDown = false,
   onMoveUp,
   onMoveDown,
+  sortable,
   getEditableText,
   getReadOnlyPrefix,
   getFullText,
@@ -296,19 +310,31 @@ const Pill = <T,>({
     )
   }
 
+  const { onMouseDown: dragMouseDown, ...otherDragListeners } = sortable?.listeners ?? {}
+
   return (
     <div
+      ref={sortable?.setNodeRef}
       id={id}
       cy-id={id}
       role="listitem"
       className={mergeClasses(
         'group bg-bg relative mx-0.5 my-0.5 flex flex-nowrap items-center justify-center rounded-full px-2 py-1 text-xs break-all',
         !disabled && isFocused ? 'z-10 ring' : '',
-        hasValidationError && 'ring-error ring-2'
+        hasValidationError && 'ring-error ring-2',
+        // No text selection or iOS callout, so a long press can pick the pill up
+        sortable && 'cursor-grab select-none [-webkit-touch-callout:none]',
+        sortable?.isDragging && 'ring-accent z-30 cursor-grabbing opacity-90 shadow-lg ring-2',
+        sortable?.isDropTarget && 'outline-accent outline-2 outline-offset-1 outline-dashed'
       )}
-      style={{ minWidth: (showEditButton ? 44 : 22) + (showMoveButtons ? 26 : 0) }}
+      style={{ minWidth: (showEditButton ? 44 : 22) + (showMoveButtons ? 26 : 0), ...sortable?.style }}
       tabIndex={-1}
-      onMouseDown={(e) => e.preventDefault()}
+      // dnd-kit ignores events whose default is already prevented, so its listeners run first
+      onMouseDown={(e) => {
+        dragMouseDown?.(e)
+        e.preventDefault()
+      }}
+      {...otherDragListeners}
       onClick={(e) => {
         e.preventDefault()
         e.stopPropagation()
