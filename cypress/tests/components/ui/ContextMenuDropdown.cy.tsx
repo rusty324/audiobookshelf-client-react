@@ -149,6 +149,7 @@ describe('<ContextMenuDropdown />', () => {
   })
 
   it('applies custom menu width', () => {
+    cy.viewport(1280, 800) // desktop widths; phones scale menuWidth up
     const customWidth = 300
     cy.mount(
       <div className="absolute inset-e-0">
@@ -175,6 +176,7 @@ describe('<ContextMenuDropdown />', () => {
   })
 
   it('applies auto width and uses menu width as minimal width', () => {
+    cy.viewport(1280, 800) // desktop widths; phones scale menuWidth up
     cy.mount(<ContextMenuDropdown items={mockItems} menuAlign="left" autoWidth={true} menuWidth={144} />)
     cy.get('button').click()
     cy.get('[role="menu"]').should('have.class', 'inline-flex')
@@ -184,6 +186,7 @@ describe('<ContextMenuDropdown />', () => {
   })
 
   it('uses menu width for submenu width', () => {
+    cy.viewport(1280, 800) // desktop widths; phones scale menuWidth up
     cy.mount(<ContextMenuDropdown items={mockItems} menuAlign="left" autoWidth={true} menuWidth={144} />)
     cy.get('button').click()
     // Hover over the item with subitems (second item)

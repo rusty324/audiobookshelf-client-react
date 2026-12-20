@@ -16,7 +16,7 @@ type Details = Omit<BookMetadata, 'titleIgnorePrefix' | 'descriptionPlain' | 'pu
 }
 
 const BOOK_TEXT_TRIM_FIELDS: (keyof Details)[] = ['title', 'subtitle', 'isbn', 'asin', 'publisher', 'language']
-// Series can be reordered with the move buttons, so their order is part of the edit
+// Series can be reordered (drag, or the move buttons), so their order is part of the edit
 const BOOK_ORDERED_FIELDS: (keyof Details)[] = ['series']
 
 export type BookDetailsEditRef = DetailsEditRef<Details>
