@@ -5,6 +5,7 @@ import {
   deleteLibraryItemAction,
   deleteLibraryItemMediaEpisodeAction,
   getPlayableLibraryItemAction,
+  organizeLibraryItemAction,
   removeFromContinueListeningAction,
   removeSeriesFromContinueListeningAction,
   rescanLibraryItemAction,
@@ -384,6 +385,36 @@ export function useMediaCardActions({
             setProcessing(false)
           }
         })
+      } else if (action === 'organizeIntoFolders') {
+        // Fork: move the book's files into an [author]/[series]/[title] folder
+        setConfirmState({
+          isOpen: true,
+          message: t('MessageConfirmOrganizeFilesIntoFolders'),
+          yesButtonText: t('ButtonYes'),
+          yesButtonClassName: 'bg-success text-success-foreground',
+          onConfirm: () => {
+            setConfirmState(null)
+            startTransition(async () => {
+              try {
+                setProcessing(true)
+                const response = await organizeLibraryItemAction(libraryItem.id)
+                if ('error' in response) {
+                  showToast(response.error || t('ToastItemOrganizeFailed'), { type: 'error' })
+                } else if (response.result === 'NOCHANGE') {
+                  showToast(t('ToastItemOrganizeNoChange'), { type: 'info' })
+                } else {
+                  refetchFilterDataSilently()
+                  showToast(t('ToastItemOrganizeSuccess'), { type: 'success' })
+                }
+              } catch (error) {
+                console.error('Failed to organize library item', error)
+                showToast(t('ToastItemOrganizeFailed'), { type: 'error' })
+              } finally {
+                setProcessing(false)
+              }
+            })
+          }
+        })
       } else if (action === 'removeFromContinueListening') {
         const progressId = mediaProgress?.id
         if (!progressId) return
@@ -601,6 +632,14 @@ export function useMediaCardActions({
       items.push({
         text: t('ButtonReScan'),
         func: 'rescan'
+      })
+    }
+
+    // Fork: organize a book's files into an [author]/[series]/[title] folder
+    if (userIsAdminOrUp && !isPodcast && libraryItem.mediaType === 'book') {
+      items.push({
+        text: t('ButtonOrganizeFilesIntoFolders'),
+        func: 'organizeIntoFolders'
       })
     }
 
