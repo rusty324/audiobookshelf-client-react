@@ -1,56 +1,44 @@
 'use client'
 
-import { fetchSeriesReadingOrderAction } from '@/app/actions/anthologyStoryActions'
 import { useTypeSafeTranslations } from '@/hooks/useTypeSafeTranslations'
 import { secondsToTimestamp } from '@/lib/datefns'
 import { mergeClasses } from '@/lib/merge-classes'
-import type { SeriesReadingOrderEntry } from '@/types/api'
+import type { SeriesReadingOrderEntry, SeriesReadingOrderRef } from '@/types/api'
 import Link from 'next/link'
-import { useEffect, useState } from 'react'
 
 interface SeriesReadingOrderProps {
   libraryId: string
-  seriesId: string
-  /** Bumped by the parent when the series' entries may have changed, to reload them. */
-  reloadKey?: number
+  /** The series' entries, in the order the page is showing */
+  entries: SeriesReadingOrderEntry[]
+  /** Whether any anthology story is placed in the series */
+  hasStories: boolean
 }
 
-const entryKey = (entry: SeriesReadingOrderEntry) => (entry.type === 'book' ? `book-${entry.libraryItemId}` : `${entry.type}-${entry.id}`)
+export const seriesReadingOrderEntryKey = (entry: SeriesReadingOrderEntry) =>
+  entry.type === 'book' ? `book-${entry.libraryItemId}` : `${entry.type}-${entry.id}`
 
-const entryIcon: Record<SeriesReadingOrderEntry['type'], string> = {
+/** How a saved order refers to an entry: a book by its library item id. */
+export const seriesReadingOrderEntryRef = (entry: SeriesReadingOrderEntry): SeriesReadingOrderRef => ({
+  type: entry.type,
+  id: entry.type === 'book' ? entry.libraryItemId : entry.id
+})
+
+export const seriesReadingOrderEntryIcon: Record<SeriesReadingOrderEntry['type'], string> = {
   book: 'book',
   story: 'auto_stories',
   placeholder: 'help_outline'
 }
 
 /**
- * The series in reading order, with anthology stories at their own positions
- * between the books.
+ * The series in the page's chosen order, with anthology stories at their own
+ * positions between the books.
  *
  * Shown only when the series has stories: the book grid above already shows
  * books in order, and the grid cannot hold stories, since its shelves are
  * virtualized and stories are not library items.
  */
-export default function SeriesReadingOrder({ libraryId, seriesId, reloadKey = 0 }: SeriesReadingOrderProps) {
+export default function SeriesReadingOrder({ libraryId, entries, hasStories }: SeriesReadingOrderProps) {
   const t = useTypeSafeTranslations()
-  const [entries, setEntries] = useState<SeriesReadingOrderEntry[]>([])
-  const [hasStories, setHasStories] = useState(false)
-
-  useEffect(() => {
-    let cancelled = false
-    fetchSeriesReadingOrderAction(seriesId)
-      .then((data) => {
-        if (cancelled) return
-        setEntries(data.entries ?? [])
-        setHasStories(!!data.hasStories)
-      })
-      .catch((error) => {
-        console.error('Failed to load series reading order', error)
-      })
-    return () => {
-      cancelled = true
-    }
-  }, [seriesId, reloadKey])
 
   if (!hasStories) return null
 
@@ -67,7 +55,7 @@ export default function SeriesReadingOrder({ libraryId, seriesId, reloadKey = 0 
           const isPlaceholder = entry.type === 'placeholder'
           return (
             <li
-              key={entryKey(entry)}
+              key={seriesReadingOrderEntryKey(entry)}
               className={mergeClasses(
                 'mb-2 flex w-full items-center rounded border px-3 py-2',
                 isPlaceholder ? 'border-dashed border-white/20 opacity-60' : 'border-white/10'
@@ -77,7 +65,7 @@ export default function SeriesReadingOrder({ libraryId, seriesId, reloadKey = 0 
                 <p className="font-mono text-sm">{entry.sequence ? `#${entry.sequence}` : '-'}</p>
               </div>
               <span className="material-symbols shrink-0 px-1 text-lg text-gray-400" aria-hidden="true">
-                {entryIcon[entry.type]}
+                {seriesReadingOrderEntryIcon[entry.type]}
               </span>
               <div className="min-w-0 grow px-2">
                 {entry.type === 'book' && (

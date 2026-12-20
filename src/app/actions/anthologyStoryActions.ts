@@ -3,7 +3,14 @@
 import * as api from '@/lib/api'
 import { apiPath } from '@/lib/backendPath'
 import { ApiError } from '@/lib/apiErrors'
-import type { AnthologyStoriesResponse, AnthologyStoryInput, SeriesReadingOrderResponse } from '@/types/api'
+import type {
+  AnthologyStoriesResponse,
+  AnthologyStoryInput,
+  SeriesReadingOrderRef,
+  SeriesReadingOrderResponse,
+  SeriesReadingOrderType,
+  StoredSeriesReadingOrderType
+} from '@/types/api'
 
 /** The stories in an anthology book, in playback order. Empty for a book that is not an anthology. */
 export async function fetchAnthologyStoriesAction(libraryItemId: string): Promise<AnthologyStoriesResponse> {
@@ -30,7 +37,20 @@ export async function saveAnthologyStoriesAction(libraryItemId: string, stories:
   }
 }
 
-/** A series' books, anthology stories and missing-book placeholders, merged in reading order. */
-export async function fetchSeriesReadingOrderAction(seriesId: string): Promise<SeriesReadingOrderResponse> {
-  return api.apiRequest<SeriesReadingOrderResponse>(apiPath`/api/series/${seriesId}/reading-order`)
+/** A series' books, anthology stories and missing-book placeholders, merged in the given order (series order by default). */
+export async function fetchSeriesReadingOrderAction(seriesId: string, order: SeriesReadingOrderType = 'series'): Promise<SeriesReadingOrderResponse> {
+  return api.apiRequest<SeriesReadingOrderResponse>(`${apiPath`/api/series/${seriesId}/reading-order`}?order=${encodeURIComponent(order)}`)
+}
+
+/** Save a series' chronological or custom order, replacing the one saved before. */
+export async function saveSeriesReadingOrderAction(seriesId: string, orderType: StoredSeriesReadingOrderType, entries: SeriesReadingOrderRef[]): Promise<void> {
+  await api.apiRequest(apiPath`/api/series/${seriesId}/reading-order/${orderType}`, {
+    method: 'PUT',
+    body: JSON.stringify({ entries })
+  })
+}
+
+/** Forget a series' chronological or custom order; the series then shows in series order. */
+export async function deleteSeriesReadingOrderAction(seriesId: string, orderType: StoredSeriesReadingOrderType): Promise<void> {
+  await api.apiRequest(apiPath`/api/series/${seriesId}/reading-order/${orderType}`, { method: 'DELETE' })
 }

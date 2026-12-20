@@ -2114,6 +2114,8 @@ export interface SeriesReadingOrderBook {
   libraryItemId: string
   title: string
   sequence: string
+  publishedYear?: string | null
+  publishedDate?: string | null
 }
 
 export interface SeriesReadingOrderStory {
@@ -2126,16 +2128,38 @@ export interface SeriesReadingOrderStory {
   /** The anthology the story is in */
   libraryItemId: string
   bookTitle: string
+  /** The anthology's, which places the story in publication order */
+  publishedYear?: string | null
+  publishedDate?: string | null
 }
 
 export type SeriesReadingOrderPlaceholder = SeriesPlaceholder & { type: 'placeholder' }
 
 export type SeriesReadingOrderEntry = SeriesReadingOrderBook | SeriesReadingOrderStory | SeriesReadingOrderPlaceholder
 
+/**
+ * How the series page arranges a series. Series and publication order come
+ * from book metadata; chronological and custom are arranged by hand and saved
+ * per series on the server.
+ */
+export type SeriesReadingOrderType = 'series' | 'publication' | 'chronological' | 'custom'
+
+export type StoredSeriesReadingOrderType = Extract<SeriesReadingOrderType, 'chronological' | 'custom'>
+
+/** What a saved order holds for each entry. A book's id is its library item id. */
+export interface SeriesReadingOrderRef {
+  type: SeriesReadingOrderEntry['type']
+  id: string
+}
+
 export interface SeriesReadingOrderResponse {
   entries: SeriesReadingOrderEntry[]
   /** Whether any anthology story is placed in the series; without one, the book grid already shows the order. */
   hasStories: boolean
+  /** The order the entries are in. An unsaved chronological or custom order comes back in series order. */
+  order: SeriesReadingOrderType
+  /** The hand-made orders saved for this series */
+  storedOrders: StoredSeriesReadingOrderType[]
 }
 
 // Fork: split a single-file audiobook into a zip of smaller m4b files
