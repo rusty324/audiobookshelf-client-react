@@ -46,27 +46,32 @@ export default function AnthologyStoriesTable({ libraryId, libraryItemId, reload
     }
   }, [libraryItemId, reloadKey])
 
-  const columns = useMemo(
-    () => [
+  const columns = useMemo(() => {
+    const renderSeries = (row: AnthologyStory) =>
+      row.series ? (
+        <Link href={`/library/${libraryId}/series/${row.series.id}`} className="link-underline wrap-break-word">
+          {row.series.name}
+          {row.sequence && <span className="text-foreground-muted"> #{row.sequence}</span>}
+        </Link>
+      ) : null
+    return [
       {
         label: t('LabelSeries'),
-        headerClassName: 'w-1/3 px-2 text-start md:px-4',
-        cellClassName: 'w-1/3 px-2 md:px-4',
-        accessor: (row: AnthologyStory) =>
-          row.series ? (
-            <Link href={`/library/${libraryId}/series/${row.series.id}`} className="link-underline wrap-break-word">
-              {row.series.name}
-              {row.sequence && <span className="text-foreground-muted"> #{row.sequence}</span>}
-            </Link>
-          ) : (
-            <span className="text-foreground-muted">-</span>
-          )
+        // Phones have no room for a series column: the series goes under the title instead.
+        headerClassName: 'hidden w-1/3 px-2 text-start md:table-cell md:px-4',
+        cellClassName: 'hidden w-1/3 px-2 md:table-cell md:px-4',
+        accessor: (row: AnthologyStory) => renderSeries(row) ?? <span className="text-foreground-muted">-</span>
       },
       {
         label: t('LabelTitle'),
         headerClassName: 'min-w-0 px-2 text-start md:px-4',
         cellClassName: 'max-w-0 min-w-0 px-2 md:px-4',
-        accessor: (row: AnthologyStory) => <span className="wrap-break-word">{row.title}</span>
+        accessor: (row: AnthologyStory) => (
+          <>
+            <span className="wrap-break-word">{row.title}</span>
+            {row.series && <div className="text-foreground-muted mt-0.5 text-xs md:hidden">{renderSeries(row)}</div>}
+          </>
+        )
       },
       {
         label: t('LabelStart'),
@@ -97,9 +102,8 @@ export default function AnthologyStoriesTable({ libraryId, libraryItemId, reload
         cellClassName: 'w-24 min-w-24 px-2 pe-3 text-center font-mono',
         accessor: (row: AnthologyStory) => secondsToTimestamp(Math.max(0, row.endTime - row.startTime))
       }
-    ],
-    [libraryId, onGoToTimestamp, t]
-  )
+    ]
+  }, [libraryId, onGoToTimestamp, t])
 
   const headerActions = useMemo(
     () =>
