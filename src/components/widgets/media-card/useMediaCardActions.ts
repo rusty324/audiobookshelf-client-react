@@ -296,6 +296,9 @@ export function useMediaCardActions({
         router.push(`/library/${libraryItem.libraryId}/item/${libraryItem.id}/tools?tool=m4b`)
       } else if (action === 'embedMetadata') {
         router.push(`/library/${libraryItem.libraryId}/item/${libraryItem.id}/tools?tool=embed`)
+      } else if (action === 'splitAudiobook') {
+        // Fork: the split tool's page explains when a book can't be split (several files, MP3)
+        router.push(`/library/${libraryItem.libraryId}/item/${libraryItem.id}/tools?tool=split`)
       } else if (action === 'download') {
         if (isPodcast && !episode) {
           openPodcastDeviceDownloadConfirm({
@@ -615,7 +618,12 @@ export function useMediaCardActions({
       toolSubitems.push({ text: t('ButtonManageTracks'), func: 'manageTracks' })
     }
     if (userIsAdminOrUp && isBookMediaWithTracks(media)) {
-      toolSubitems.push({ text: t('LabelToolsMakeM4b'), func: 'makeM4b' }, { text: t('LabelToolsEmbedMetadata'), func: 'embedMetadata' })
+      toolSubitems.push(
+        { text: t('LabelToolsMakeM4b'), func: 'makeM4b' },
+        { text: t('LabelToolsEmbedMetadata'), func: 'embedMetadata' },
+        // Fork: split into smaller files
+        { text: t('LabelToolsSplitAudiobook'), func: 'splitAudiobook' }
+      )
     }
     if (toolSubitems.length) {
       items.push({ text: t('HeaderTools'), subitems: toolSubitems })
