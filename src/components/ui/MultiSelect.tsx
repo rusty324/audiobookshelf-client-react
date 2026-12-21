@@ -73,6 +73,8 @@ export interface MultiSelectProps<T = string> {
   getEditableText?: (content: T) => string
   getReadOnlyPrefix?: (content: T) => string
   getFullText?: (content: T) => string
+  /** Fork: suggestions offered while a pill is being edited, from what has been typed so far. */
+  getEditSuggestions?: (text: string) => string[]
 
   // MultiSelect content introspection callbacks
   getItemTextId?: (content: T) => string
@@ -112,6 +114,7 @@ export function MultiSelect<T = string>({
   getEditableText,
   getReadOnlyPrefix,
   getFullText,
+  getEditSuggestions,
   getItemTextId: getItemTextIdProp,
   onMutate: onMutateProp,
   onValidate,
@@ -648,6 +651,7 @@ export function MultiSelect<T = string>({
       getEditableText={getEditableText}
       getReadOnlyPrefix={getReadOnlyPrefix}
       getFullText={getFullText}
+      getEditSuggestions={getEditSuggestions}
       isFocused={focusIndex === idx - selectedItemValues.length}
       isEditing={editingPillIndex === idx}
       disabled={disabled}
