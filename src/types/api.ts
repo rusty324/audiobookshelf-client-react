@@ -2096,8 +2096,17 @@ export interface SyncMapStatusResponse {
   job: SyncMapJob | null
 }
 
+/**
+ * What a book's stories are: stories of an anthology, or whole books of a box
+ * set (books 1-3 of a series sold as one). Same data either way; the kind sets
+ * the wording, and a box set gives way to its books in a series' reading order.
+ */
+export type AnthologyKind = 'anthology' | 'boxSet'
+
 export interface AnthologyStoriesResponse {
   stories: AnthologyStory[]
+  /** Missing from servers that predate box sets, which means anthology */
+  kind?: AnthologyKind
 }
 
 /** A story as saved. The series is named rather than referenced, the same way the book editor names series. */
@@ -2128,6 +2137,8 @@ export interface SeriesReadingOrderStory {
   /** The anthology the story is in */
   libraryItemId: string
   bookTitle: string
+  /** Whether bookTitle is an anthology or a box set; missing means anthology */
+  kind?: AnthologyKind
   /** The anthology's, which places the story in publication order */
   publishedYear?: string | null
   publishedDate?: string | null

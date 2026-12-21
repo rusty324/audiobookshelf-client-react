@@ -78,7 +78,9 @@ export default function SeriesReadingOrder({ libraryId, entries, hasStories }: S
                     <Link href={`/library/${libraryId}/item/${entry.libraryItemId}`} className="link-underline block truncate">
                       {entry.title}
                     </Link>
-                    <p className="truncate text-xs text-gray-400">{t('LabelStoryInBook', { 0: entry.bookTitle, 1: secondsToTimestamp(entry.startTime) })}</p>
+                    <p className="truncate text-xs text-gray-400">
+                      {t(entry.kind === 'boxSet' ? 'LabelBookInBoxSet' : 'LabelStoryInBook', { 0: entry.bookTitle, 1: secondsToTimestamp(entry.startTime) })}
+                    </p>
                   </>
                 )}
                 {entry.type === 'placeholder' && (
@@ -89,7 +91,11 @@ export default function SeriesReadingOrder({ libraryId, entries, hasStories }: S
                 )}
               </div>
               <p className="hidden shrink-0 px-2 text-xs tracking-wide text-gray-400 uppercase sm:block">
-                {entry.type === 'story' ? t('LabelStory') : entry.type === 'placeholder' ? t('LabelNotInLibrary') : ''}
+                {entry.type === 'story'
+                  ? t(entry.kind === 'boxSet' ? 'LabelBoxSetBook' : 'LabelStory')
+                  : entry.type === 'placeholder'
+                    ? t('LabelNotInLibrary')
+                    : ''}
               </p>
             </li>
           )

@@ -4,6 +4,7 @@ import * as api from '@/lib/api'
 import { apiPath } from '@/lib/backendPath'
 import { ApiError } from '@/lib/apiErrors'
 import type {
+  AnthologyKind,
   AnthologyStoriesResponse,
   AnthologyStoryInput,
   SeriesReadingOrderRef,
@@ -19,17 +20,22 @@ export async function fetchAnthologyStoriesAction(libraryItemId: string): Promis
 
 /**
  * Replace a book's stories. An empty list stops the book being an anthology.
- * Series are matched by name, and created when new.
+ * Series are matched by name, and created when new. `kind` marks the book as
+ * an anthology or a box set (its stories are whole books).
  *
  * A rejected list (overlapping stories, a missing title) comes back as
  * `error` rather than a throw: production builds replace the message of an
  * error thrown from a server action, and the server's reason is the useful part.
  */
-export async function saveAnthologyStoriesAction(libraryItemId: string, stories: AnthologyStoryInput[]): Promise<AnthologyStoriesResponse | { error: string }> {
+export async function saveAnthologyStoriesAction(
+  libraryItemId: string,
+  stories: AnthologyStoryInput[],
+  kind: AnthologyKind = 'anthology'
+): Promise<AnthologyStoriesResponse | { error: string }> {
   try {
     return await api.apiRequest<AnthologyStoriesResponse>(apiPath`/api/items/${libraryItemId}/stories`, {
       method: 'PATCH',
-      body: JSON.stringify({ stories })
+      body: JSON.stringify({ stories, kind })
     })
   } catch (error) {
     if (error instanceof ApiError && error.status === 400) return { error: error.message }
