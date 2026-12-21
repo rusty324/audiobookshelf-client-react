@@ -24,6 +24,8 @@ export interface TabbedModalProps {
   onClose?: () => void
   className?: string
   contentClassName?: string
+  /** Extra classes for each tab button, e.g. to widen tabs with long labels */
+  tabClassName?: string
   style?: React.CSSProperties
 }
 
@@ -42,6 +44,7 @@ export default function TabbedModal({
   onClose,
   className,
   contentClassName,
+  tabClassName,
   style
 }: TabbedModalProps) {
   return (
@@ -69,7 +72,8 @@ export default function TabbedModal({
               className={mergeClasses(
                 'max-w-28 flex-1 cursor-pointer px-2 py-2 text-sm font-medium transition-colors select-none sm:px-4 sm:text-base',
                 'border-border -mb-px rounded-t-lg border',
-                isActive ? 'bg-bg text-foreground border-b-bg relative z-1' : 'bg-primary text-foreground-muted hover:text-foreground'
+                isActive ? 'bg-bg text-foreground border-b-bg relative z-1' : 'bg-primary text-foreground-muted hover:text-foreground',
+                tabClassName
               )}
               onClick={() => onTabChange(tab.id)}
             >
