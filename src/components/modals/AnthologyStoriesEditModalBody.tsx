@@ -31,6 +31,10 @@ interface StoryDraft {
   endTime: number
   seriesName: string
   sequence: string
+  /** Empty means the same as the book */
+  author: string
+  /** Empty means the same as the book */
+  narrator: string
 }
 
 interface AnthologyStoriesEditModalBodyProps {
@@ -48,7 +52,9 @@ function toDraft(story: AnthologyStory): StoryDraft {
     startTime: story.startTime,
     endTime: story.endTime,
     seriesName: story.series?.name ?? '',
-    sequence: story.sequence ?? ''
+    sequence: story.sequence ?? '',
+    author: story.author ?? '',
+    narrator: story.narrator ?? ''
   }
 }
 
@@ -58,7 +64,9 @@ function toInput(draft: StoryDraft): AnthologyStoryInput {
     startTime: draft.startTime,
     endTime: draft.endTime,
     seriesName: draft.seriesName.trim(),
-    sequence: draft.sequence.trim()
+    sequence: draft.sequence.trim(),
+    author: draft.author.trim(),
+    narrator: draft.narrator.trim()
   }
 }
 
@@ -88,11 +96,14 @@ interface StoryRowProps {
   draft: StoryDraft
   chapters: Chapter[]
   seriesNames: string[]
+  /** The book's own credits, shown where a story has none of its own */
+  bookAuthor: string
+  bookNarrator: string
   onChange: (key: string, patch: Partial<StoryDraft>) => void
   onRemove: (key: string) => void
 }
 
-function StoryRow({ draft, chapters, seriesNames, onChange, onRemove }: StoryRowProps) {
+function StoryRow({ draft, chapters, seriesNames, bookAuthor, bookNarrator, onChange, onRemove }: StoryRowProps) {
   const t = useTypeSafeTranslations()
 
   const startIndex = findStartChapter(chapters, draft.startTime)
@@ -179,6 +190,25 @@ function StoryRow({ draft, chapters, seriesNames, onChange, onRemove }: StoryRow
           <TextInput label={t('LabelSequence')} value={draft.sequence} onChange={(value) => onChange(draft.key, { sequence: value })} />
         </div>
       </div>
+      {/* Left empty, a story has its book's author and narrator */}
+      <div className="-mx-1 mt-1 flex flex-wrap">
+        <div className="mb-1 w-full px-1 sm:w-1/2">
+          <TextInput
+            label={t('LabelAuthor')}
+            value={draft.author}
+            placeholder={bookAuthor ? t('LabelSameAsBook', { 0: bookAuthor }) : undefined}
+            onChange={(value) => onChange(draft.key, { author: value })}
+          />
+        </div>
+        <div className="mb-1 w-full px-1 sm:w-1/2">
+          <TextInput
+            label={t('LabelNarrator')}
+            value={draft.narrator}
+            placeholder={bookNarrator ? t('LabelSameAsBook', { 0: bookNarrator }) : undefined}
+            onChange={(value) => onChange(draft.key, { narrator: value })}
+          />
+        </div>
+      </div>
     </div>
   )
 }
@@ -195,6 +225,8 @@ function AnthologyStoriesEditContent({ libraryItem, closeRequestRef }: Anthology
 
   const chapters = useMemo<Chapter[]>(() => libraryItem.media.chapters ?? [], [libraryItem.media.chapters])
   const seriesNames = useMemo(() => (filterData?.series ?? []).map((series) => series.name), [filterData?.series])
+  const bookAuthor = useMemo(() => (libraryItem.media.metadata.authors ?? []).map((author) => author.name).join(', '), [libraryItem.media.metadata.authors])
+  const bookNarrator = useMemo(() => (libraryItem.media.metadata.narrators ?? []).join(', '), [libraryItem.media.metadata.narrators])
 
   const [loaded, setLoaded] = useState(false)
   const [drafts, setDrafts] = useState<StoryDraft[]>([])
@@ -259,9 +291,10 @@ function AnthologyStoriesEditContent({ libraryItem, closeRequestRef }: Anthology
         const lastEndIndex = last ? findEndChapter(chapters, last.endTime) : -1
         const chapter = chapters[lastEndIndex + 1] ?? chapters[0]
         if (!chapter) return prev
-        // A box set's books usually run on in its own series: 1, 2, 3
+        // A story starts in the book's own series (or the previous story's);
+        // a box set's books usually run on in it: 1, 2, 3
         const boxSet = forKind === 'boxSet'
-        const seriesName = last ? last.seriesName : boxSet ? (ownSeries?.name ?? '') : ''
+        const seriesName = last ? last.seriesName : (ownSeries?.name ?? '')
         const sequence = !boxSet ? '' : last ? nextWholeSequence(last.sequence) : firstWholeSequence(ownSeries?.sequence)
         return [
           ...prev,
@@ -271,7 +304,9 @@ function AnthologyStoriesEditContent({ libraryItem, closeRequestRef }: Anthology
             startTime: chapter.start,
             endTime: chapter.end,
             seriesName,
-            sequence
+            sequence,
+            author: '',
+            narrator: ''
           }
         ]
       })
@@ -400,7 +435,16 @@ function AnthologyStoriesEditContent({ libraryItem, closeRequestRef }: Anthology
           {isAnthology && (
             <>
               {drafts.map((draft) => (
-                <StoryRow key={draft.key} draft={draft} chapters={chapters} seriesNames={seriesNames} onChange={handleDraftChange} onRemove={handleRemove} />
+                <StoryRow
+                  key={draft.key}
+                  draft={draft}
+                  chapters={chapters}
+                  seriesNames={seriesNames}
+                  bookAuthor={bookAuthor}
+                  bookNarrator={bookNarrator}
+                  onChange={handleDraftChange}
+                  onRemove={handleRemove}
+                />
               ))}
               {hasChapters && (
                 <div>
@@ -450,6 +494,8 @@ function fromInput(input: AnthologyStoryInput): AnthologyStory {
     startTime: input.startTime,
     endTime: input.endTime,
     sequence: input.sequence,
+    author: input.author,
+    narrator: input.narrator,
     series: input.seriesName ? { id: '', name: input.seriesName } : null
   }
 }

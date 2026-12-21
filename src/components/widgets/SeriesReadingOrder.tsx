@@ -81,6 +81,7 @@ export default function SeriesReadingOrder({ libraryId, entries, hasStories }: S
                     <p className="truncate text-xs text-gray-400">
                       {t(entry.kind === 'boxSet' ? 'LabelBookInBoxSet' : 'LabelStoryInBook', { 0: entry.bookTitle, 1: secondsToTimestamp(entry.startTime) })}
                     </p>
+                    {entry.author && <p className="truncate text-xs text-gray-400">{t('LabelByAuthor', { 0: entry.author })}</p>}
                   </>
                 )}
                 {entry.type === 'placeholder' && (

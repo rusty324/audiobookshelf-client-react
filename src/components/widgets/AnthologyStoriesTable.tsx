@@ -73,6 +73,12 @@ export default function AnthologyStoriesTable({ libraryId, libraryItemId, reload
         accessor: (row: AnthologyStory) => (
           <>
             <span className="wrap-break-word">{row.title}</span>
+            {/* Only a story's own credits: empty ones are the book's, already shown above */}
+            {(row.author || row.narrator) && (
+              <div className="text-foreground-muted mt-0.5 text-xs wrap-break-word">
+                {[row.author && t('LabelByAuthor', { 0: row.author }), row.narrator && t('LabelReadBy', { 0: row.narrator })].filter(Boolean).join(' · ')}
+              </div>
+            )}
             {row.series && <div className="text-foreground-muted mt-0.5 text-xs md:hidden">{renderSeries(row)}</div>}
           </>
         )
