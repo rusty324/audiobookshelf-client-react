@@ -7,6 +7,13 @@
 ARG NUSQLITE3_DIR="/usr/local/lib/nusqlite3"
 ARG NUSQLITE3_PATH="${NUSQLITE3_DIR}/libnusqlite3.so"
 
+### Fork history (fork-only) ###
+# The fork's commit list for the changelog's "Fork history" tab. The server repo's fork-images
+# workflow replaces this stage with a build context holding the generated fork-history.json; a
+# local build gets an empty list, and the tab says the build has no history.
+FROM busybox AS fork-history
+RUN echo '{"generatedAt":null,"repos":[]}' > /fork-history.json
+
 ### STAGE 0: Build React client ###
 FROM node:24-alpine AS build-client
 
@@ -86,6 +93,7 @@ WORKDIR /app
 # Copy compiled React frontend from build stage
 COPY --from=build-client /client-react/.next /app/client-react/.next
 COPY --from=build-client /client-react/public /app/client-react/public
+COPY --from=fork-history /fork-history.json /app/client-react/public/fork-history.json
 COPY --from=build-client /client-react/package.json /app/client-react/package.json
 COPY --from=build-client /client-react/node_modules /app/client-react/node_modules
 

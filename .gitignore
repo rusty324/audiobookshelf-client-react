@@ -51,3 +51,6 @@ express-server
 
 # Generated from node-unrar-js (scripts/sync-unrar-wasm.mjs)
 /public/vendor/unrar
+
+# Fork history, generated at image build time (server repo scripts/generate-fork-history.js)
+/public/fork-history.json
