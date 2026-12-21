@@ -148,7 +148,7 @@ export default function SeriesReadingOrderEditModal({ isOpen, onClose, seriesId,
                     <p className="truncate">{entry.title}</p>
                     {entry.type === 'story' && (
                       <p className="text-foreground-muted truncate text-xs">
-                        {t('LabelStoryInBook', { 0: entry.bookTitle, 1: secondsToTimestamp(entry.startTime) })}
+                        {t(entry.kind === 'boxSet' ? 'LabelBookInBoxSet' : 'LabelStoryInBook', { 0: entry.bookTitle, 1: secondsToTimestamp(entry.startTime) })}
                       </p>
                     )}
                     {entry.type === 'placeholder' && <p className="text-foreground-muted truncate text-xs">{t('LabelNotInLibrary')}</p>}

@@ -3,7 +3,6 @@
 import { fetchAnthologyStoriesAction, saveAnthologyStoriesAction } from '@/app/actions/anthologyStoryActions'
 import { useLibraryItemModal, type UnsavedChangesLeaveHandle } from '@/components/modals/LibraryItemModal'
 import Btn from '@/components/ui/Btn'
-import Checkbox from '@/components/ui/Checkbox'
 import Dropdown, { type DropdownItem } from '@/components/ui/Dropdown'
 import IconBtn from '@/components/ui/IconBtn'
 import InputDropdown from '@/components/ui/InputDropdown'
@@ -14,12 +13,15 @@ import { useLibrary } from '@/contexts/LibraryContext'
 import { useGlobalToast } from '@/contexts/ToastContext'
 import { useTypeSafeTranslations } from '@/hooks/useTypeSafeTranslations'
 import { secondsToTimestamp } from '@/lib/datefns'
-import { isBookMediaWithTracks, type AnthologyStory, type AnthologyStoryInput, type BookLibraryItem, type Chapter } from '@/types/api'
+import { isBookMediaWithTracks, type AnthologyKind, type AnthologyStory, type AnthologyStoryInput, type BookLibraryItem, type Chapter } from '@/types/api'
 import { useCallback, useEffect, useImperativeHandle, useMemo, useRef, useState, useTransition, type Ref } from 'react'
 
 /** Chapter boundaries and stored story times come from separate probes, so match loosely. */
 const TIME_TOLERANCE = 0.5
 const CUSTOM_TIME = 'custom'
+/** The "what is this book" choice: not split, or one of the kinds */
+const NOT_SPLIT = 'none'
+type BookKindChoice = AnthologyKind | typeof NOT_SPLIT
 
 interface StoryDraft {
   /** Stable React key; stories have no id until saved, and saving replaces them all. */
@@ -29,6 +31,10 @@ interface StoryDraft {
   endTime: number
   seriesName: string
   sequence: string
+  /** Empty means the same as the book */
+  author: string
+  /** Empty means the same as the book */
+  narrator: string
 }
 
 interface AnthologyStoriesEditModalBodyProps {
@@ -46,7 +52,9 @@ function toDraft(story: AnthologyStory): StoryDraft {
     startTime: story.startTime,
     endTime: story.endTime,
     seriesName: story.series?.name ?? '',
-    sequence: story.sequence ?? ''
+    sequence: story.sequence ?? '',
+    author: story.author ?? '',
+    narrator: story.narrator ?? ''
   }
 }
 
@@ -56,11 +64,30 @@ function toInput(draft: StoryDraft): AnthologyStoryInput {
     startTime: draft.startTime,
     endTime: draft.endTime,
     seriesName: draft.seriesName.trim(),
-    sequence: draft.sequence.trim()
+    sequence: draft.sequence.trim(),
+    author: draft.author.trim(),
+    narrator: draft.narrator.trim()
   }
 }
 
-const serialize = (drafts: StoryDraft[]) => JSON.stringify(drafts.map(toInput))
+/** Saved state for change tracking. The kind only counts while there are stories, as on the server. */
+const serialize = (drafts: StoryDraft[], kind: AnthologyKind) => JSON.stringify({ kind: drafts.length ? kind : 'anthology', stories: drafts.map(toInput) })
+
+/**
+ * The position after `sequence` for the next book of a box set: 2 after 1,
+ * and 1 after "1-3"'s start is not guessed past. Empty when there is no
+ * whole number to count from.
+ */
+function nextWholeSequence(sequence: string): string {
+  const match = /^\s*(\d+)\s*$/.exec(sequence)
+  return match ? String(Number(match[1]) + 1) : ''
+}
+
+/** The first whole number of a sequence such as "1-3" or "4", for a box set's first book. */
+function firstWholeSequence(sequence: string | null | undefined): string {
+  const match = /^\s*(\d+)/.exec(sequence ?? '')
+  return match ? String(Number(match[1])) : ''
+}
 
 const findStartChapter = (chapters: Chapter[], time: number) => chapters.findIndex((c) => Math.abs(c.start - time) <= TIME_TOLERANCE)
 const findEndChapter = (chapters: Chapter[], time: number) => chapters.findIndex((c) => Math.abs(c.end - time) <= TIME_TOLERANCE)
@@ -69,11 +96,14 @@ interface StoryRowProps {
   draft: StoryDraft
   chapters: Chapter[]
   seriesNames: string[]
+  /** The book's own credits, shown where a story has none of its own */
+  bookAuthor: string
+  bookNarrator: string
   onChange: (key: string, patch: Partial<StoryDraft>) => void
   onRemove: (key: string) => void
 }
 
-function StoryRow({ draft, chapters, seriesNames, onChange, onRemove }: StoryRowProps) {
+function StoryRow({ draft, chapters, seriesNames, bookAuthor, bookNarrator, onChange, onRemove }: StoryRowProps) {
   const t = useTypeSafeTranslations()
 
   const startIndex = findStartChapter(chapters, draft.startTime)
@@ -160,6 +190,25 @@ function StoryRow({ draft, chapters, seriesNames, onChange, onRemove }: StoryRow
           <TextInput label={t('LabelSequence')} value={draft.sequence} onChange={(value) => onChange(draft.key, { sequence: value })} />
         </div>
       </div>
+      {/* Left empty, a story has its book's author and narrator */}
+      <div className="-mx-1 mt-1 flex flex-wrap">
+        <div className="mb-1 w-full px-1 sm:w-1/2">
+          <TextInput
+            label={t('LabelAuthor')}
+            value={draft.author}
+            placeholder={bookAuthor ? t('LabelSameAsBook', { 0: bookAuthor }) : undefined}
+            onChange={(value) => onChange(draft.key, { author: value })}
+          />
+        </div>
+        <div className="mb-1 w-full px-1 sm:w-1/2">
+          <TextInput
+            label={t('LabelNarrator')}
+            value={draft.narrator}
+            placeholder={bookNarrator ? t('LabelSameAsBook', { 0: bookNarrator }) : undefined}
+            onChange={(value) => onChange(draft.key, { narrator: value })}
+          />
+        </div>
+      </div>
     </div>
   )
 }
@@ -176,20 +225,34 @@ function AnthologyStoriesEditContent({ libraryItem, closeRequestRef }: Anthology
 
   const chapters = useMemo<Chapter[]>(() => libraryItem.media.chapters ?? [], [libraryItem.media.chapters])
   const seriesNames = useMemo(() => (filterData?.series ?? []).map((series) => series.name), [filterData?.series])
+  const bookAuthor = useMemo(() => (libraryItem.media.metadata.authors ?? []).map((author) => author.name).join(', '), [libraryItem.media.metadata.authors])
+  const bookNarrator = useMemo(() => (libraryItem.media.metadata.narrators ?? []).join(', '), [libraryItem.media.metadata.narrators])
 
   const [loaded, setLoaded] = useState(false)
   const [drafts, setDrafts] = useState<StoryDraft[]>([])
-  const [baseline, setBaseline] = useState('[]')
+  const [baseline, setBaseline] = useState(() => serialize([], 'anthology'))
+  const [baselineKind, setBaselineKind] = useState<AnthologyKind>('anthology')
   const [isAnthology, setIsAnthology] = useState(false)
+  const [kind, setKind] = useState<AnthologyKind>('anthology')
+  const isBoxSet = kind === 'boxSet'
+
+  // The box set's own series, which its books most likely belong to
+  const ownSeries = useMemo(() => {
+    const series = libraryItem.media.metadata.series
+    const first = Array.isArray(series) ? series[0] : series
+    return first ? { name: first.name, sequence: first.sequence ?? '' } : null
+  }, [libraryItem.media.metadata.series])
   const [isSaving, startSaveTransition] = useTransition()
 
   const [showCloseConfirm, setShowCloseConfirm] = useState(false)
   const pendingLeaveRef = useRef<(() => void) | null>(null)
 
-  const applyStories = useCallback((stories: AnthologyStory[]) => {
+  const applyStories = useCallback((stories: AnthologyStory[], savedKind: AnthologyKind = 'anthology') => {
     const next = stories.map(toDraft)
     setDrafts(next)
-    setBaseline(serialize(next))
+    setKind(savedKind)
+    setBaselineKind(savedKind)
+    setBaseline(serialize(next, savedKind))
     setIsAnthology(next.length > 0)
   }, [])
 
@@ -197,7 +260,7 @@ function AnthologyStoriesEditContent({ libraryItem, closeRequestRef }: Anthology
     let cancelled = false
     fetchAnthologyStoriesAction(libraryItem.id)
       .then((data) => {
-        if (!cancelled) applyStories(data.stories ?? [])
+        if (!cancelled) applyStories(data.stories ?? [], data.kind ?? 'anthology')
       })
       .catch((error) => {
         console.error('Failed to load anthology stories', error)
@@ -210,7 +273,7 @@ function AnthologyStoriesEditContent({ libraryItem, closeRequestRef }: Anthology
     }
   }, [applyStories, libraryItem.id])
 
-  const hasChanges = loaded && serialize(drafts) !== baseline
+  const hasChanges = loaded && serialize(drafts, kind) !== baseline
 
   const handleDraftChange = useCallback((key: string, patch: Partial<StoryDraft>) => {
     setDrafts((prev) => prev.map((draft) => (draft.key === key ? { ...draft, ...patch } : draft)))
@@ -220,37 +283,61 @@ function AnthologyStoriesEditContent({ libraryItem, closeRequestRef }: Anthology
     setDrafts((prev) => prev.filter((draft) => draft.key !== key))
   }, [])
 
-  const handleAddStory = useCallback(() => {
-    setDrafts((prev) => {
-      // Start where the last story left off, which is how anthologies run
-      const last = prev[prev.length - 1]
-      const lastEndIndex = last ? findEndChapter(chapters, last.endTime) : -1
-      const chapter = chapters[lastEndIndex + 1] ?? chapters[0]
-      if (!chapter) return prev
-      return [
-        ...prev,
-        {
-          key: nextDraftKey(),
-          title: chapter.title,
-          startTime: chapter.start,
-          endTime: chapter.end,
-          seriesName: last?.seriesName ?? '',
-          sequence: ''
-        }
-      ]
-    })
-  }, [chapters])
-
-  const handleAnthologyToggle = useCallback(
-    (value: boolean) => {
-      setIsAnthology(value)
-      if (!value) {
-        setDrafts([])
-      } else if (!drafts.length) {
-        handleAddStory()
-      }
+  const addStory = useCallback(
+    (forKind: AnthologyKind) => {
+      setDrafts((prev) => {
+        // Start where the last story left off, which is how anthologies run
+        const last = prev[prev.length - 1]
+        const lastEndIndex = last ? findEndChapter(chapters, last.endTime) : -1
+        const chapter = chapters[lastEndIndex + 1] ?? chapters[0]
+        if (!chapter) return prev
+        // A story starts in the book's own series (or the previous story's);
+        // a box set's books usually run on in it: 1, 2, 3
+        const boxSet = forKind === 'boxSet'
+        const seriesName = last ? last.seriesName : (ownSeries?.name ?? '')
+        const sequence = !boxSet ? '' : last ? nextWholeSequence(last.sequence) : firstWholeSequence(ownSeries?.sequence)
+        return [
+          ...prev,
+          {
+            key: nextDraftKey(),
+            title: chapter.title,
+            startTime: chapter.start,
+            endTime: chapter.end,
+            seriesName,
+            sequence,
+            author: '',
+            narrator: ''
+          }
+        ]
+      })
     },
-    [drafts.length, handleAddStory]
+    [chapters, ownSeries]
+  )
+
+  const handleAddStory = useCallback(() => addStory(kind), [addStory, kind])
+
+  const handleKindChange = useCallback(
+    (value: string | number) => {
+      const choice = value as BookKindChoice
+      if (choice === NOT_SPLIT) {
+        setIsAnthology(false)
+        setDrafts([])
+        return
+      }
+      setIsAnthology(true)
+      setKind(choice)
+      if (!drafts.length) addStory(choice)
+    },
+    [addStory, drafts.length]
+  )
+
+  const kindItems = useMemo<DropdownItem[]>(
+    () => [
+      { text: t('LabelBookKindSingle'), value: NOT_SPLIT },
+      { text: t('LabelBookKindAnthology'), value: 'anthology' },
+      { text: t('LabelBookKindBoxSet'), value: 'boxSet' }
+    ],
+    [t]
   )
 
   const handleSave = useCallback(
@@ -263,12 +350,12 @@ function AnthologyStoriesEditContent({ libraryItem, closeRequestRef }: Anthology
 
       startSaveTransition(async () => {
         try {
-          const result = await saveAnthologyStoriesAction(libraryItem.id, drafts.map(toInput))
+          const result = await saveAnthologyStoriesAction(libraryItem.id, drafts.map(toInput), kind)
           if ('error' in result) {
             showToast(result.error, { type: 'error' })
             return
           }
-          applyStories(result.stories)
+          applyStories(result.stories, result.kind ?? 'anthology')
           // A story can name a new series; pick it up for the series lists
           refetchFilterDataSilently()
           showToast(t('ToastStoriesSaved'), { type: 'success' })
@@ -279,7 +366,7 @@ function AnthologyStoriesEditContent({ libraryItem, closeRequestRef }: Anthology
         }
       })
     },
-    [applyStories, drafts, libraryItem.id, refetchFilterDataSilently, showToast, t]
+    [applyStories, drafts, kind, libraryItem.id, refetchFilterDataSilently, showToast, t]
   )
 
   const requestLeave = useCallback(
@@ -331,20 +418,38 @@ function AnthologyStoriesEditContent({ libraryItem, closeRequestRef }: Anthology
     <>
       <div className="flex h-full min-h-0 w-full flex-col overflow-hidden rounded-lg" aria-busy={isSaving || undefined}>
         <div className="flex min-h-0 flex-1 flex-col overflow-y-auto px-4 py-4" inert={isSaving || undefined}>
-          <Checkbox value={isAnthology} label={t('LabelBookIsAnthology')} onChange={handleAnthologyToggle} disabled={!hasChapters && !drafts.length} />
-          <p className="text-foreground-muted mt-2 mb-4 text-sm">{t('MessageAnthologyStoriesHelp')}</p>
+          <div className="max-w-xs">
+            <Dropdown
+              label={t('LabelBookKind')}
+              items={kindItems}
+              value={isAnthology ? kind : NOT_SPLIT}
+              onChange={handleKindChange}
+              disabled={!hasChapters && !drafts.length}
+              usePortal
+            />
+          </div>
+          <p className="text-foreground-muted mt-2 mb-4 text-sm">{t(isAnthology && isBoxSet ? 'MessageBoxSetBooksHelp' : 'MessageAnthologyStoriesHelp')}</p>
 
           {!hasChapters && <p className="text-warning mb-4 text-sm">{t('MessageAnthologyNeedsChapters')}</p>}
 
           {isAnthology && (
             <>
               {drafts.map((draft) => (
-                <StoryRow key={draft.key} draft={draft} chapters={chapters} seriesNames={seriesNames} onChange={handleDraftChange} onRemove={handleRemove} />
+                <StoryRow
+                  key={draft.key}
+                  draft={draft}
+                  chapters={chapters}
+                  seriesNames={seriesNames}
+                  bookAuthor={bookAuthor}
+                  bookNarrator={bookNarrator}
+                  onChange={handleDraftChange}
+                  onRemove={handleRemove}
+                />
               ))}
               {hasChapters && (
                 <div>
                   <Btn size="small" onClick={handleAddStory}>
-                    {t('ButtonAddStory')}
+                    {t(isBoxSet ? 'ButtonAddBook' : 'ButtonAddStory')}
                   </Btn>
                 </div>
               )}
@@ -353,7 +458,11 @@ function AnthologyStoriesEditContent({ libraryItem, closeRequestRef }: Anthology
         </div>
 
         <div className="bg-bg border-border flex shrink-0 justify-end gap-3 border-t px-4 py-3">
-          <Btn size="small" disabled={!hasChanges || isSaving} onClick={() => applyStories(JSON.parse(baseline).map(fromInput))}>
+          <Btn
+            size="small"
+            disabled={!hasChanges || isSaving}
+            onClick={() => applyStories((JSON.parse(baseline).stories as AnthologyStoryInput[]).map(fromInput), baselineKind)}
+          >
             {t('ButtonDiscardChanges')}
           </Btn>
           <Btn color="bg-success text-success-foreground" size="small" loading={isSaving} disabled={!hasChanges || isSaving} onClick={() => handleSave()}>
@@ -385,14 +494,17 @@ function fromInput(input: AnthologyStoryInput): AnthologyStory {
     startTime: input.startTime,
     endTime: input.endTime,
     sequence: input.sequence,
+    author: input.author,
+    narrator: input.narrator,
     series: input.seriesName ? { id: '', name: input.seriesName } : null
   }
 }
 
 /**
- * Marks a book as an anthology and places its stories in series. Each story
- * is a range of chapters with its own series position, so Tales From The
- * Folly can hold one story at Rivers of London 2.5 and another at 4.5.
+ * Marks a book as an anthology or a box set and places its stories in
+ * series. Each story is a range of chapters with its own series position, so
+ * Tales From The Folly can hold one story at Rivers of London 2.5 and another
+ * at 4.5, and a box set of books 1-3 can put each book at its own number.
  */
 export function AnthologyStoriesEditModalBody({ closeRequestRef }: AnthologyStoriesEditModalBodyProps) {
   const { resolvedItem, fetchPending } = useLibraryItemModal()

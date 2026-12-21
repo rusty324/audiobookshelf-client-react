@@ -8,7 +8,7 @@ import CollapsibleSection from '@/components/widgets/CollapsibleSection'
 import { useUser } from '@/contexts/UserContext'
 import { useTypeSafeTranslations } from '@/hooks/useTypeSafeTranslations'
 import { secondsToTimestamp } from '@/lib/datefns'
-import type { AnthologyStory } from '@/types/api'
+import type { AnthologyKind, AnthologyStory } from '@/types/api'
 import Link from 'next/link'
 import { useEffect, useMemo, useState } from 'react'
 
@@ -22,7 +22,8 @@ interface AnthologyStoriesTableProps {
 }
 
 /**
- * The stories in an anthology and where each sits in its series. Renders
+ * The stories in an anthology, or the books in a box set, and where each
+ * sits in its series. Renders
  * nothing for a book that is not an anthology: marking one is done from the
  * edit modal, so an empty table would only be clutter on every book page.
  */
@@ -30,13 +31,16 @@ export default function AnthologyStoriesTable({ libraryId, libraryItemId, reload
   const t = useTypeSafeTranslations()
   const { userCanUpdate } = useUser()
   const [stories, setStories] = useState<AnthologyStory[]>([])
+  const [kind, setKind] = useState<AnthologyKind>('anthology')
   const [expanded, setExpanded] = useState(true)
 
   useEffect(() => {
     let cancelled = false
     fetchAnthologyStoriesAction(libraryItemId)
       .then((data) => {
-        if (!cancelled) setStories(data.stories ?? [])
+        if (cancelled) return
+        setStories(data.stories ?? [])
+        setKind(data.kind ?? 'anthology')
       })
       .catch((error) => {
         console.error('Failed to load anthology stories', error)
@@ -69,6 +73,12 @@ export default function AnthologyStoriesTable({ libraryId, libraryItemId, reload
         accessor: (row: AnthologyStory) => (
           <>
             <span className="wrap-break-word">{row.title}</span>
+            {/* Only a story's own credits: empty ones are the book's, already shown above */}
+            {(row.author || row.narrator) && (
+              <div className="text-foreground-muted mt-0.5 text-xs wrap-break-word">
+                {[row.author && t('LabelByAuthor', { 0: row.author }), row.narrator && t('LabelReadBy', { 0: row.narrator })].filter(Boolean).join(' · ')}
+              </div>
+            )}
             {row.series && <div className="text-foreground-muted mt-0.5 text-xs md:hidden">{renderSeries(row)}</div>}
           </>
         )
@@ -129,7 +139,13 @@ export default function AnthologyStoriesTable({ libraryId, libraryItemId, reload
   if (!stories.length) return null
 
   return (
-    <CollapsibleSection title={t('HeaderStories')} count={stories.length} expanded={expanded} onExpandedChange={setExpanded} headerActions={headerActions}>
+    <CollapsibleSection
+      title={t(kind === 'boxSet' ? 'HeaderBoxSetBooks' : 'HeaderStories')}
+      count={stories.length}
+      expanded={expanded}
+      onExpandedChange={setExpanded}
+      headerActions={headerActions}
+    >
       <SimpleDataTable data={stories} columns={columns} getRowKey={(row) => row.id} tableClassName="table-fixed" />
     </CollapsibleSection>
   )
