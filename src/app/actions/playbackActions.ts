@@ -93,7 +93,7 @@ export async function removeBookmarkAction(libraryItemId: string, time: number) 
  */
 export async function fetchPlaybackEventsAction(libraryItemId: string, page = 0, itemsPerPage = 25): Promise<PlaybackEventsPage> {
   const query = new URLSearchParams({ page: String(page), itemsPerPage: String(itemsPerPage) })
-  return api.apiRequest<PlaybackEventsPage>(apiPath`${apiPath`/api/me/item/${libraryItemId}/playback-events`}?${query.toString()}`)
+  return api.apiRequest<PlaybackEventsPage>(`${apiPath`/api/me/item/${libraryItemId}/playback-events`}?${query.toString()}`)
 }
 
 /**
