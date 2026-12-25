@@ -4,7 +4,7 @@ import { useTypeSafeTranslations } from '@/hooks/useTypeSafeTranslations'
 import { trapTabKey } from '@/lib/focusTrap'
 import { mergeClasses } from '@/lib/merge-classes'
 import type { DraggableSyntheticListeners } from '@dnd-kit/core'
-import React, { useCallback, useEffect, useRef, useState } from 'react'
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 
 /** Drag-to-reorder wiring from dnd-kit's `useSortable`, set only on orderable pills. */
 export interface PillSortableProps {
@@ -34,6 +34,8 @@ interface PillProps<T> {
   getEditableText?: (item: T) => string
   getReadOnlyPrefix?: (item: T) => string
   getFullText?: (item: T) => string
+  /** Suggestions for the edit input (a native datalist), from what has been typed so far. */
+  getEditSuggestions?: (text: string) => string[]
   onMutate?: (prev: T | null, value: string) => T
   onValidate?: (content: T) => string | null
   onValidationError?: (error: string) => void
@@ -60,6 +62,7 @@ const Pill = <T,>({
   getEditableText,
   getReadOnlyPrefix,
   getFullText,
+  getEditSuggestions,
   onMutate,
   onValidate,
   onValidationError,
@@ -78,6 +81,7 @@ const Pill = <T,>({
   const fullText = getFullText ? getFullText(item) : itemText
 
   const [inputValue, setInputValue] = useState(itemText)
+  const editSuggestions = useMemo(() => (isEditing && getEditSuggestions ? getEditSuggestions(inputValue) : []), [isEditing, getEditSuggestions, inputValue])
 
   const editInputRef = useRef<HTMLInputElement>(null)
   const cancelButtonRef = useRef<HTMLButtonElement>(null)
@@ -271,9 +275,10 @@ const Pill = <T,>({
               onChange={handleEditInputChange}
               onKeyDown={handleEditInputKeyDown}
               onBlur={handleInputBlur}
-              className="border-none bg-transparent text-center text-xs outline-none"
+              className="border-none bg-transparent text-center text-xs outline-none [&::-webkit-calendar-picker-indicator]:hidden!"
               style={{ minWidth: '0px', width: `${inputWidthRef.current}px`, maxWidth: '100%', marginLeft: '-3px' }}
               autoComplete="off"
+              list={editSuggestions.length > 0 ? `${id}-suggestions` : undefined}
               aria-label={t('LabelEditItem', { item: readOnlyPrefix ? readOnlyPrefix + itemText : itemText })}
               aria-describedby={`${id}-edit-instructions`}
             />
@@ -303,6 +308,13 @@ const Pill = <T,>({
             check
           </button>
         </div>
+        {editSuggestions.length > 0 && (
+          <datalist id={`${id}-suggestions`}>
+            {editSuggestions.map((suggestion) => (
+              <option key={suggestion} value={suggestion} />
+            ))}
+          </datalist>
+        )}
         <div id={`${id}-edit-instructions`} className="sr-only">
           {readOnlyPrefix ? t('LabelEditInstructionsWithPrefix', { prefix: readOnlyPrefix }) : t('LabelEditInstructions')}
         </div>

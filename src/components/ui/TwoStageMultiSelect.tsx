@@ -54,36 +54,59 @@ export default function TwoStageMultiSelect({
   const [isEditingNewItem, setIsEditingNewItem] = useState(false)
   const [selectedItems, setSelectedItems] = useState<MultiSelectItem<TwoStageMultiSelectContent>[]>(selectedItemsProp)
 
-  const onMutate = useCallback((prev: TwoStageMultiSelectContent | null, text: string): TwoStageMultiSelectContent => {
-    if (prev) {
-      // this is an existing item, so we need to update the text2
-      return { value: prev.value, modifier: text }
-    } else {
-      // this is a new item, so we need to create a new item
-      return { value: text, modifier: '' }
-    }
-  }, [])
+  // Fork: a pill that is already in the list edits as one string, "Name #sequence", so the
+  // name can be changed too. A pill that was just added still asks only for its sequence.
+  const separator = delimiter.trim() || '#'
+
+  const onMutate = useCallback(
+    (prev: TwoStageMultiSelectContent | null, text: string): TwoStageMultiSelectContent => {
+      if (!prev) {
+        // this is a new item, so we need to create a new item
+        return { value: text, modifier: '' }
+      }
+      if (isEditingNewItem) {
+        // the item was just added, so only its modifier is being entered
+        return { value: prev.value, modifier: text }
+      }
+      return splitFullText(text, separator)
+    },
+    [isEditingNewItem, separator]
+  )
 
   const getItemTextId = useCallback((item: TwoStageMultiSelectContent) => {
     return item.value
   }, [])
-
-  const getEditableText = useCallback((item: TwoStageMultiSelectContent) => {
-    return item.modifier
-  }, [])
-
-  const getReadOnlyPrefix = useCallback(
-    (item: TwoStageMultiSelectContent) => {
-      return `${item.value}${delimiter}`
-    },
-    [delimiter]
-  )
 
   const getFullText = useCallback(
     (item: TwoStageMultiSelectContent) => {
       return `${item.value}${item.modifier ? delimiter + item.modifier : ''}`
     },
     [delimiter]
+  )
+
+  const getEditableText = useCallback(
+    (item: TwoStageMultiSelectContent) => {
+      return isEditingNewItem ? item.modifier : getFullText(item)
+    },
+    [isEditingNewItem, getFullText]
+  )
+
+  const getReadOnlyPrefix = useCallback(
+    (item: TwoStageMultiSelectContent) => {
+      return isEditingNewItem ? `${item.value}${delimiter}` : ''
+    },
+    [isEditingNewItem, delimiter]
+  )
+
+  // Suggest the known names while a name is being edited, keeping the typed modifier
+  const getEditSuggestions = useCallback(
+    (text: string) => {
+      if (isEditingNewItem) return []
+      const { modifier } = splitFullText(text, separator)
+      const suffix = modifier ? delimiter + modifier : ''
+      return items.map((item) => `${item.content}${suffix}`)
+    },
+    [isEditingNewItem, items, separator, delimiter]
   )
 
   useEffect(() => {
@@ -115,11 +138,19 @@ export default function TwoStageMultiSelect({
       if (isEditingNewItem) {
         onItemAdded?.(item)
       } else {
-        onItemEdited?.(item, index)
+        // A renamed item is a different item: reuse the known one with that name, or mark it new
+        const previous = selectedItems[index]
+        const name = item.content.value
+        let edited = item
+        if (previous && previous.content.value.toLowerCase() !== name.toLowerCase()) {
+          const known = items.find((i) => i.content.toLowerCase() === name.toLowerCase())
+          edited = known ? { value: known.value, content: { ...item.content, value: known.content } } : { ...item, value: 'new-' + name }
+        }
+        onItemEdited?.(edited, index)
       }
       setIsEditingNewItem(false)
     },
-    [onItemEdited, onItemAdded, isEditingNewItem]
+    [onItemEdited, onItemAdded, isEditingNewItem, selectedItems, items]
   )
 
   const handleItemMoved = useCallback(
@@ -160,6 +191,18 @@ export default function TwoStageMultiSelect({
       getEditableText={getEditableText}
       getReadOnlyPrefix={getReadOnlyPrefix}
       getFullText={getFullText}
+      getEditSuggestions={getEditSuggestions}
     />
   )
+}
+
+/**
+ * Split "Name #modifier" at the last separator. Without a separator, or with nothing
+ * before it, the whole text is the name.
+ */
+export function splitFullText(text: string, separator = '#'): TwoStageMultiSelectContent {
+  const at = text.lastIndexOf(separator)
+  const value = at === -1 ? '' : text.slice(0, at).trim()
+  if (!value) return { value: text.trim(), modifier: '' }
+  return { value, modifier: text.slice(at + separator.length).trim() }
 }
