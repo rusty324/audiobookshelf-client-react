@@ -29,7 +29,9 @@ const fullText = (sequence: string) => (sequence ? `My Series #${sequence}` : 'M
 
 function editSequence(sequence: string) {
   cy.get(PILL).find('[aria-label="Edit"]').click({ force: true })
-  cy.get(PILL).find('input').type(`{selectall}{backspace}${fullText(sequence)}{enter}`)
+  cy.get(PILL)
+    .find('input')
+    .type(`{selectall}{backspace}${fullText(sequence)}{enter}`)
 }
 
 describe('<BookDetailsEdit /> series sequence', () => {
@@ -104,7 +106,9 @@ describe('<BookDetailsEdit /> series sequence', () => {
   it('saves with the save button', () => {
     mountWithSeries(series)
     cy.get(PILL).find('[aria-label="Edit"]').click({ force: true })
-    cy.get(PILL).find('input').type(`{selectall}${fullText('3')}`)
+    cy.get(PILL)
+      .find('input')
+      .type(`{selectall}${fullText('3')}`)
     cy.get(PILL).find('[aria-label="Save edit"]').click()
 
     cy.get(PILL).should('contain.text', 'My Series #3')
