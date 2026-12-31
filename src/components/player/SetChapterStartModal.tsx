@@ -102,7 +102,7 @@ export default function SetChapterStartModal({
         // The player's chapters update from the item_updated socket event
         setLastChange({
           previousChapters: result.previousChapters,
-          message: t('ToastChapterStartSet', { 0: title, 1: preciseTimestamp(capturedTime), 2: formatDelta(result.delta) })
+          message: t('ToastChapterStartSetWithLater', { 0: title, 1: preciseTimestamp(capturedTime), 2: formatDelta(result.delta) })
         })
       } catch (error) {
         console.error('Failed to set chapter start', error)

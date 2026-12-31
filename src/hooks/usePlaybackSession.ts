@@ -1,5 +1,6 @@
 import type { closePlaybackSession, startPlaybackSession, syncPlaybackSession } from '@/app/actions/playbackActions'
 import { useGlobalToast } from '@/contexts/ToastContext'
+import type { SavedProgressCheck } from '@/hooks/useSavedProgressCheck'
 import { useTypeSafeTranslations } from '@/hooks/useTypeSafeTranslations'
 import { ApiError } from '@/lib/apiErrors'
 import { generateUUID } from '@/lib/cryptoUtils'
@@ -36,6 +37,8 @@ export interface PlaybackSessionActions {
 interface UsePlaybackSessionOptions {
   /** Server actions to use. Must be a stable reference (module constant), or the callbacks below are recreated every render */
   actions: PlaybackSessionActions
+  /** Keeps newer progress of another device from being overwritten. Must be a stable reference */
+  progressCheck?: Pick<SavedProgressCheck, 'isNeeded' | 'check' | 'notePosition'>
   /** Callback when session is ready */
   onSessionReady?: (session: PlaybackSession, audioTracks: AudioTrack[], isHlsTranscode: boolean) => void
   /** Callback on session error */
@@ -59,8 +62,10 @@ interface UsePlaybackSessionReturn {
     startTimeOverride?: number,
     options?: StartSessionOptions
   ) => Promise<PlaybackSession | null>
-  /** Sync progress to server */
-  syncProgress: (currentTime: number, options?: { force?: boolean }) => Promise<void>
+  /** Sync progress to server. Returns false if it was not saved because another device has saved newer progress */
+  syncProgress: (currentTime: number, options?: { force?: boolean }) => Promise<boolean>
+  /** Fork: note a position that another device saved, so closing does not save it again */
+  noteSavedPosition: (time: number) => void
   /** Close the current session. `localOnly` drops it without telling the server */
   closeSession: (getCurrentTime?: () => number, localOnly?: boolean) => Promise<void>
   /** Start the sync interval (call when playback starts) */
@@ -78,7 +83,7 @@ interface UsePlaybackSessionReturn {
  * Handles session lifecycle: start, sync progress, and close
  */
 export function usePlaybackSession(options: UsePlaybackSessionOptions): UsePlaybackSessionReturn {
-  const { onSessionReady, onError, actions } = options
+  const { onSessionReady, onError, actions, progressCheck } = options
   const { showToast, removeToast } = useGlobalToast()
   const t = useTypeSafeTranslations()
 
@@ -94,6 +99,8 @@ export function usePlaybackSession(options: UsePlaybackSessionOptions): UsePlayb
   // Fork: the position the server has saved, so closing knows whether there is anything new to send
   const savedPositionRef = useRef(0)
   const listeningTimeSinceSync = useRef(0)
+  // Listening time of syncs that were not sent. The next one includes it.
+  const unsentListeningTimeRef = useRef(0)
   const failedSyncsRef = useRef(0)
   const syncFailureToastIdRef = useRef<string | null>(null)
   const syncIntervalRef = useRef<ReturnType<typeof setInterval> | null>(null)
@@ -167,6 +174,7 @@ export function usePlaybackSession(options: UsePlaybackSessionOptions): UsePlayb
         lastSyncTimeRef.current = 0
         savedPositionRef.current = session.currentTime || 0
         listeningTimeSinceSync.current = 0
+        unsentListeningTimeRef.current = 0
         failedSyncsRef.current = 0
         dismissSyncFailureToast()
 
@@ -207,18 +215,29 @@ export function usePlaybackSession(options: UsePlaybackSessionOptions): UsePlayb
   const syncProgress = useCallback(
     async (currentTime: number, options?: { force?: boolean }) => {
       const session = sessionRef.current
-      if (!session) return
+      if (!session) return true
 
       // Skip if time hasn't changed enough (always sync when playback finishes)
       const diffSinceLastSync = Math.abs(lastSyncTimeRef.current - currentTime)
-      if (!options?.force && diffSinceLastSync < 1) return
+      if (!options?.force && diffSinceLastSync < 1) return true
 
       lastSyncTimeRef.current = currentTime
-      savedPositionRef.current = currentTime
-      const timeListened = Math.max(0, Math.floor(listeningTimeSinceSync.current))
+      const listeningTime = listeningTimeSinceSync.current
       listeningTimeSinceSync.current = 0
 
       try {
+        if (progressCheck?.isNeeded()) {
+          const result = await progressCheck.check()
+          if (sessionRef.current !== session) return true
+          if (result !== 'unchanged') unsentListeningTimeRef.current += listeningTime
+          if (result === 'newer') return false
+          if (result === 'failed') throw new Error('Could not check for newer progress')
+        }
+
+        const timeListened = Math.max(0, Math.floor(listeningTime + unsentListeningTimeRef.current))
+        unsentListeningTimeRef.current = 0
+        progressCheck?.notePosition(currentTime)
+        savedPositionRef.current = currentTime
         await actions.syncPlaybackSession(session.id, {
           currentTime,
           timeListened
@@ -240,9 +259,14 @@ export function usePlaybackSession(options: UsePlaybackSessionOptions): UsePlayb
           })
         }
       }
+      return true
     },
-    [actions, dismissSyncFailureToast, showToast, t]
+    [actions, dismissSyncFailureToast, progressCheck, showToast, t]
   )
+
+  const noteSavedPosition = useCallback((time: number) => {
+    savedPositionRef.current = time
+  }, [])
 
   /**
    * Start the sync interval
@@ -304,7 +328,7 @@ export function usePlaybackSession(options: UsePlaybackSessionOptions): UsePlayb
         if (localOnly) return
 
         // Prepare sync data if enough time has passed
-        const timeListened = Math.max(0, Math.floor(listeningTimeSinceSync.current))
+        const timeListened = Math.max(0, Math.floor(listeningTimeSinceSync.current + unsentListeningTimeRef.current))
         let syncData = null
 
         // Fork: always save the position on close (upstream only did after FIRST_SYNC_DELAY of
@@ -322,6 +346,9 @@ export function usePlaybackSession(options: UsePlaybackSessionOptions): UsePlayb
           }
         }
 
+        if (syncData && progressCheck?.isNeeded() && (await progressCheck.check()) !== 'unchanged') syncData = null
+        if (syncData) progressCheck?.notePosition(syncData.currentTime)
+
         markClosedLocally(session.id)
         await actions.closePlaybackSession(session.id, syncData)
       } catch (error) {
@@ -333,16 +360,18 @@ export function usePlaybackSession(options: UsePlaybackSessionOptions): UsePlayb
         lastSyncTimeRef.current = 0
         savedPositionRef.current = 0
         listeningTimeSinceSync.current = 0
+        unsentListeningTimeRef.current = 0
         dismissSyncFailureToast()
       }
     },
-    [actions, dismissSyncFailureToast, markClosedLocally, stopSyncInterval]
+    [actions, dismissSyncFailureToast, markClosedLocally, progressCheck, stopSyncInterval]
   )
 
   return {
     wasClosedLocally,
     startSession,
     syncProgress,
+    noteSavedPosition,
     closeSession,
     startSyncInterval,
     stopSyncInterval,

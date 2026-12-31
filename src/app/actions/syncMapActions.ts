@@ -4,7 +4,7 @@ import * as api from '@/lib/api'
 import { apiPath } from '@/lib/backendPath'
 import { ApiError } from '@/lib/apiErrors'
 import type { SyncMap, SyncMapStatus } from '@/lib/syncMap'
-import type { Library, SyncMapStatusResponse, Task } from '@/types/api'
+import type { SyncMapStatusResponse, Task } from '@/types/api'
 
 /** The item's sync map, or null when it has none */
 export async function fetchSyncMapAction(libraryItemId: string): Promise<SyncMap | null> {
@@ -50,9 +50,4 @@ export async function cancelSyncMapAction(libraryItemId: string): Promise<{ erro
 export async function deleteSyncMapAction(libraryItemId: string): Promise<{ error: string } | null> {
   const result = await withReason(() => api.apiRequest<unknown>(apiPath`/api/items/${libraryItemId}/sync-map`, { method: 'DELETE' }))
   return result && typeof result === 'object' && 'error' in result ? (result as { error: string }) : null
-}
-
-/** A library with its settings, for the e-reader's scripted-content setting when opening a book from the player */
-export async function fetchLibraryAction(libraryId: string): Promise<Library> {
-  return api.apiRequest<Library>(apiPath`/api/libraries/${libraryId}`)
 }
