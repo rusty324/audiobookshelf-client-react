@@ -769,8 +769,12 @@ describe('usePlayerHandler', () => {
     })
 
     it('stops when every stream breaks at the same spot, although each loads some audio', () => {
-      cy.then(() => (server.breakingSegment = 12))
-      loadTranscoded()
+      cy.then(() => {
+        server.transcodeOnly = true
+        server.breakingSegment = 12
+      })
+      // Fork: not loadTranscoded, because both streams can break before the audio has moved past the start position
+      load('book', 100)
       shouldHaveStarts(2)
       shouldHaveGivenUp(2)
     })

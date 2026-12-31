@@ -24,9 +24,12 @@ function mountWithSeries(series: { id: string; name: string; sequence: string }[
   )
 }
 
-function editSequence(text: string) {
+/** Fork: a series that is already in the list edits as one string, "Name #sequence" */
+const fullText = (sequence: string) => (sequence ? `My Series #${sequence}` : 'My Series')
+
+function editSequence(sequence: string) {
   cy.get(PILL).find('[aria-label="Edit"]').click({ force: true })
-  cy.get(PILL).find('input').type(`{selectall}{backspace}${text}{enter}`)
+  cy.get(PILL).find('input').type(`{selectall}{backspace}${fullText(sequence)}{enter}`)
 }
 
 describe('<BookDetailsEdit /> series sequence', () => {
@@ -42,7 +45,7 @@ describe('<BookDetailsEdit /> series sequence', () => {
       editSequence(sequence)
 
       cy.contains(ERROR).should('be.visible')
-      cy.get(PILL).find('input').should('have.value', sequence).and('have.focus')
+      cy.get(PILL).find('input').should('have.value', fullText(sequence)).and('have.focus')
     })
   }
 
@@ -87,7 +90,7 @@ describe('<BookDetailsEdit /> series sequence', () => {
     cy.get(PILL).find('[aria-label="Save edit"]').click()
 
     cy.contains(ERROR).should('be.visible')
-    cy.get(PILL).find('input').should('have.value', '1 2')
+    cy.get(PILL).find('input').should('have.value', fullText('1 2'))
   })
 
   it('stays in edit mode when the input is clicked', () => {
@@ -101,7 +104,7 @@ describe('<BookDetailsEdit /> series sequence', () => {
   it('saves with the save button', () => {
     mountWithSeries(series)
     cy.get(PILL).find('[aria-label="Edit"]').click({ force: true })
-    cy.get(PILL).find('input').type('{selectall}3')
+    cy.get(PILL).find('input').type(`{selectall}${fullText('3')}`)
     cy.get(PILL).find('[aria-label="Save edit"]').click()
 
     cy.get(PILL).should('contain.text', 'My Series #3')

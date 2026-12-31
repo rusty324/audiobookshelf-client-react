@@ -29,16 +29,16 @@ function mountEditor() {
 describe('<TwoStageMultiSelectMatchFieldEditor /> series sequence', () => {
   it('refuses a sequence containing a space', () => {
     mountEditor()
-    cy.get(PILL).find('input').type('{selectall}1 2{enter}')
+    cy.get(PILL).find('input').type('{selectall}My Series #1 2{enter}')
 
     cy.contains('Series sequence cannot contain spaces').should('be.visible')
-    cy.get(PILL).find('input').should('have.value', '1 2')
+    cy.get(PILL).find('input').should('have.value', 'My Series #1 2')
     cy.get('@edited').should('not.have.been.called')
   })
 
   it('saves a sequence without spaces', () => {
     mountEditor()
-    cy.get(PILL).find('input').type('{selectall}2{enter}')
+    cy.get(PILL).find('input').type('{selectall}My Series #2{enter}')
 
     cy.get('@edited').should('have.been.calledOnce')
   })
