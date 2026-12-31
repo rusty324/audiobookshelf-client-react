@@ -10,11 +10,14 @@ permissions:
 
 concurrency:
   group: ci-${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
+  # Not on master: a merge would cancel the run of a sync pushed just before it
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
+# Fork: the jobs skip a push that merges one of the fork's own PRs, because they already ran on the PR.
+# Direct pushes to master, such as Sync fork, still run them.
 jobs:
   quality:
-    if: ${{ github.event_name != 'push' || !contains(github.event.head_commit.message, 'skip ci') }}
+    if: ${{ github.event_name != 'push' || !(contains(github.event.head_commit.message, 'skip ci') || (startsWith(github.event.head_commit.message, 'Merge pull request') && contains(github.event.head_commit.message, ' from rusty324/'))) }}
     runs-on: ubuntu-24.04
     steps:
       - name: Check out repository
@@ -47,7 +50,7 @@ jobs:
         run: pnpm check-locales
 
   test:
-    if: ${{ github.event_name != 'push' || !contains(github.event.head_commit.message, 'skip ci') }}
+    if: ${{ github.event_name != 'push' || !(contains(github.event.head_commit.message, 'skip ci') || (startsWith(github.event.head_commit.message, 'Merge pull request') && contains(github.event.head_commit.message, ' from rusty324/'))) }}
     runs-on: ubuntu-24.04
     steps:
       - name: Check out repository
@@ -79,7 +82,7 @@ jobs:
           if-no-files-found: ignore
 
   build:
-    if: ${{ github.event_name != 'push' || !contains(github.event.head_commit.message, 'skip ci') }}
+    if: ${{ github.event_name != 'push' || !(contains(github.event.head_commit.message, 'skip ci') || (startsWith(github.event.head_commit.message, 'Merge pull request') && contains(github.event.head_commit.message, ' from rusty324/'))) }}
     runs-on: ubuntu-24.04
     steps:
       - name: Check out repository
