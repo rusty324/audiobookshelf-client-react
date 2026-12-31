@@ -191,9 +191,11 @@ export default function SleepTimerModal({
         {timerSet ? (
           <>
             <section className="flex flex-col items-center p-4 pb-0">
-              {timerType === 'countdown' ? (
+              <p className="font-mono text-2xl">{formatSleepTimerCountdown(remaining)}</p>
+
+              {timerType === 'countdown' && (
                 <>
-                  <div className="mt-4 flex w-full items-center justify-between">
+                  <div className="mt-2 flex w-full flex-wrap items-center justify-center gap-2">
                     <div className="flex items-center gap-2">
                       <Btn
                         size="small"
@@ -215,8 +217,6 @@ export default function SleepTimerModal({
                         remove
                       </IconBtn>
                     </div>
-
-                    <p className="font-mono text-xl">{formatSleepTimerCountdown(remaining)}</p>
 
                     <div className="flex items-center gap-2">
                       <IconBtn
@@ -240,8 +240,6 @@ export default function SleepTimerModal({
                     </div>
                   </div>
                 </>
-              ) : (
-                <p className="font-mono text-2xl">{formatSleepTimerCountdown(remaining)}</p>
               )}
 
               <Btn className="mt-2 w-full" onClick={onCancel}>

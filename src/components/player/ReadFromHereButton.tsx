@@ -1,6 +1,5 @@
 'use client'
 
-import { fetchLibraryAction } from '@/app/actions/syncMapActions'
 import IconBtn from '@/components/ui/IconBtn'
 import Tooltip from '@/components/ui/Tooltip'
 import { useEreader } from '@/contexts/EreaderContext'
@@ -12,7 +11,7 @@ import { getEbookFormat } from '@/lib/ereader/ereaderEbook'
 import { mergeClasses } from '@/lib/merge-classes'
 import { audioMsToPosition } from '@/lib/syncMap'
 import { isBookMedia } from '@/types/api'
-import { useCallback, useState } from 'react'
+import { useCallback } from 'react'
 
 interface ReadFromHereButtonProps {
   /** Current playback time on the whole audiobook's timeline, in seconds */
@@ -30,38 +29,26 @@ export default function ReadFromHereButton({ getCurrentTime, className, tooltipC
   const { showToast } = useGlobalToast()
   const { streamLibraryItem } = useMediaContext()
   const { openEreader } = useEreader()
-  const [isOpening, setIsOpening] = useState(false)
 
   const media = streamLibraryItem && isBookMedia(streamLibraryItem.media) ? streamLibraryItem.media : null
   const hasEpub = !!media && getEbookFormat(media)?.toLowerCase() === 'epub'
   const { map } = useSyncMap(streamLibraryItem?.id, hasEpub)
 
-  const handleClick = useCallback(async () => {
-    if (!streamLibraryItem || !media || !map || isOpening) return
+  const handleClick = useCallback(() => {
+    if (!streamLibraryItem || !media || !map) return
     const position = audioMsToPosition(map, getCurrentTime() * 1000)
     if (!position) {
       showToast(t('ToastSyncPositionNotFound'), { type: 'error' })
       return
     }
-    setIsOpening(true)
-    try {
-      // The reader's scripted-content setting belongs to the book's library, which may not be the one on screen
-      const library = await fetchLibraryAction(streamLibraryItem.libraryId)
-      openEreader({
-        libraryItemId: streamLibraryItem.id,
-        title: media.metadata.title ?? '',
-        ebookFormat: 'epub',
-        epubsAllowScriptedContent: !!library.settings?.epubsAllowScriptedContent,
-        startAt: { href: position.href, nsOffset: position.nsOffset }
-      })
-      if (map.status?.stale) showToast(t('ToastSyncMapStale'), { type: 'warning' })
-    } catch (error) {
-      console.error('Failed to open the ebook at the playback position', error)
-      showToast(t('ToastFailedToLoadData'), { type: 'error' })
-    } finally {
-      setIsOpening(false)
-    }
-  }, [getCurrentTime, isOpening, map, media, openEreader, showToast, streamLibraryItem, t])
+    openEreader({
+      libraryItemId: streamLibraryItem.id,
+      title: media.metadata.title ?? '',
+      ebookFormat: 'epub',
+      startAt: { href: position.href, nsOffset: position.nsOffset }
+    })
+    if (map.status?.stale) showToast(t('ToastSyncMapStale'), { type: 'warning' })
+  }, [getCurrentTime, map, media, openEreader, showToast, streamLibraryItem, t])
 
   if (!map) return null
 
@@ -73,7 +60,7 @@ export default function ReadFromHereButton({ getCurrentTime, className, tooltipC
         size="custom"
         borderless
         className={mergeClasses('w-9 text-2xl sm:w-10', stale && 'text-warning', className)}
-        onClick={() => void handleClick()}
+        onClick={handleClick}
         ariaLabel={label}
       >
         auto_stories

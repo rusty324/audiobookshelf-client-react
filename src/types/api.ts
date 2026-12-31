@@ -200,7 +200,6 @@ export interface LibrarySettings {
   markAsFinishedTimeRemaining?: number | null
   markAsFinishedPercentComplete?: number | null
   podcastSearchRegion?: string
-  epubsAllowScriptedContent?: boolean
 }
 
 export interface Library {

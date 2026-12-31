@@ -32,7 +32,7 @@ export default function LibraryItemPrevNextNav({ libraryId, libraryItemId }: Lib
   const nextId = index < itemIds.length - 1 ? itemIds[index + 1] : null
 
   return (
-    <nav cy-id="library-item-prev-next" className="mb-4 flex items-center justify-end gap-2" aria-label={`${t('ButtonPrevious')} / ${t('ButtonNext')}`}>
+    <nav cy-id="library-item-prev-next" className="mb-4 flex items-center justify-end gap-2" aria-label={t('LabelPreviousNextBook')}>
       <IconBtn
         size="small"
         ariaLabel={t('ButtonPrevious')}

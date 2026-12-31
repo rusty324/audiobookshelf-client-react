@@ -1,5 +1,6 @@
 'use client'
 
+import { useGlobalToast } from '@/contexts/ToastContext'
 import { DetailsEditRef, UpdatePayload, useDetailsEdit } from '@/hooks/useDetailsEdit'
 import { useTypeSafeTranslations } from '@/hooks/useTypeSafeTranslations'
 import { Author, BookLibraryItem, BookMetadata, Series } from '@/types/api'
@@ -46,6 +47,7 @@ const BookDetailsEdit = ({
   ref
 }: BookDetailsEditProps) => {
   const t = useTypeSafeTranslations()
+  const { showToast } = useGlobalToast()
 
   const media = useMemo(() => libraryItem.media || {}, [libraryItem.media])
 
@@ -280,6 +282,8 @@ const BookDetailsEdit = ({
               onItemEdited={handleEditSeries}
               onItemMoved={handleMoveSeries}
               orderable
+              onValidate={(content) => (/\s/.test(content.modifier) ? t('MessageSeriesSequenceCannotContainSpaces') : null)}
+              onValidationError={(message) => showToast(message, { type: 'error' })}
               dirty={dirtyFields.has('series')}
             />
           </div>

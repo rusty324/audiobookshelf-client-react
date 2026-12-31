@@ -98,9 +98,7 @@ export default function ListeningLog({ libraryItemId, dateFormat = 'MM/dd/yyyy' 
                     <p className="text-sm">{eventLabel(event.eventType, t)}</p>
                     {event.chapterTitle && <p className="text-foreground/60 truncate text-xs">{event.chapterTitle}</p>}
                     {event.fromTime !== null && (
-                      <p className="text-foreground/50 text-xs">
-                        {t('LabelPreviousPlace')}: {secondsToTimestamp(event.fromTime)}
-                      </p>
+                      <p className="text-foreground/50 text-xs">{t('LabelPreviousPlace', { 0: secondsToTimestamp(event.fromTime) })}</p>
                     )}
                   </div>
                   <div className="shrink-0 text-right">

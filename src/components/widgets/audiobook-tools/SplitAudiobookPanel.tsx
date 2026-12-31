@@ -301,7 +301,7 @@ export default function SplitAudiobookPanel({ libraryItemId }: SplitAudiobookPan
           </div>
 
           <div className="mb-4 flex w-full flex-wrap items-center justify-end gap-2">
-            {taskFailed && <p className="text-error grow font-semibold">{`${t('MessageSplitFailed')} ${splitTask?.error ?? ''}`}</p>}
+            {taskFailed && <p className="text-error grow font-semibold">{t('MessageSplitFailed', { 0: splitTask?.error ?? '' })}</p>}
             {taskFinished && <p className="text-success grow font-semibold">{t('MessageSplitFinished')}</p>}
             {isRunning && (
               <Btn color="bg-error text-error-foreground" loading={isCanceling} onClick={cancel}>
@@ -365,7 +365,11 @@ export default function SplitAudiobookPanel({ libraryItemId }: SplitAudiobookPan
           <div className="min-w-0 grow">
             <p className="truncate text-sm">{split.zipFilename}</p>
             <p className="text-foreground-subdued text-xs">
-              {`${split.parts.length} × m4b · ${bytesPretty(split.zipSize, 1)} · ${t('LabelSplitExpires', { 0: formatJsDatetime(new Date(split.expiresAt), serverSettings.dateFormat, serverSettings.timeFormat) })}`}
+              {t('LabelSplitDownloadInfo', {
+                0: split.parts.length,
+                1: bytesPretty(split.zipSize, 1),
+                2: formatJsDatetime(new Date(split.expiresAt), serverSettings.dateFormat, serverSettings.timeFormat)
+              })}
             </p>
           </div>
           <Btn size="small" color="bg-primary" onClick={() => downloadSplit(split.id, split.zipFilename)}>
