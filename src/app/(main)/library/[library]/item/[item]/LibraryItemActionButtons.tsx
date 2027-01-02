@@ -2,6 +2,7 @@
 
 import AddToCollectionModal from '@/components/modals/AddToCollectionModal'
 import AddToPlaylistModal from '@/components/modals/AddToPlaylistModal'
+import LinkEbookModal from '@/components/modals/LinkEbookModal'
 import PodcastCheckNewEpisodesModal from '@/components/modals/PodcastCheckNewEpisodesModal'
 import PodcastDownloadScheduleModal from '@/components/modals/PodcastDownloadScheduleModal'
 import RssFeedOpenCloseModal from '@/components/modals/RssFeedOpenCloseModal'
@@ -46,6 +47,7 @@ export default function LibraryItemActionButtons({
 }: LibraryItemActionButtonsProps) {
   const { userCanUpdate, userMediaProgress, getBookmarksForLibraryItem, ereaderDevices } = useUser()
   const [bookmarksOpen, setBookmarksOpen] = useState(false)
+  const [linkEbookOpen, setLinkEbookOpen] = useState(false)
   const {
     libraryItemIdStreaming,
     streamLibraryItem,
@@ -116,6 +118,7 @@ export default function LibraryItemActionButtons({
       window.location.href = withBasePath(`/library/${libraryItem.libraryId}`)
     },
     onOpenMatch,
+    onOpenLinkEbook: () => setLinkEbookOpen(true),
     playerControls
   })
 
@@ -286,6 +289,7 @@ export default function LibraryItemActionButtons({
       {isPodcast && (
         <PodcastCheckNewEpisodesModal isOpen={checkNewEpisodesModalOpen} onClose={closeCheckNewEpisodesModal} libraryItem={libraryItem as PodcastLibraryItem} />
       )}
+      {isBook && <LinkEbookModal isOpen={linkEbookOpen} onClose={() => setLinkEbookOpen(false)} libraryItem={libraryItem as BookLibraryItem} />}
       <ShareModal
         isOpen={shareModalOpen}
         onClose={closeShareModal}
