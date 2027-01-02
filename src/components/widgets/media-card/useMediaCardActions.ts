@@ -64,6 +64,7 @@ interface UseMediaCardActionsProps {
   onDeleteSuccess?: () => void
   /** Invoked for the Match menu action. Host owns modal state (card, page, bookshelf, etc.). */
   onOpenMatch?: () => void
+  onOpenLinkEbook?: () => void
   playerControls: PlayerHandlerControls
 }
 
@@ -88,6 +89,7 @@ export function useMediaCardActions({
   onShareChange,
   onDeleteSuccess,
   onOpenMatch,
+  onOpenLinkEbook,
   playerControls
 }: UseMediaCardActionsProps) {
   const sortableCompilation = useSortableCompilation()
@@ -259,6 +261,8 @@ export function useMediaCardActions({
         setCheckNewEpisodesModalOpen(true)
       } else if (action === 'showMatchModal') {
         onOpenMatch?.()
+      } else if (action === 'linkEbook') {
+        onOpenLinkEbook?.()
       } else if (action === 'downloadEpisode') {
         const audioFile = episode?.audioFile
         if (!audioFile) return
@@ -486,6 +490,7 @@ export function useMediaCardActions({
       toggleFinished,
       onDeleteSuccess,
       onOpenMatch,
+      onOpenLinkEbook,
       downloadFile,
       showMoreInfo,
       router,
@@ -644,6 +649,14 @@ export function useMediaCardActions({
       })
     }
 
+    // Fork: use an ebook file outside the book's folder
+    if (userIsAdminOrUp && !isPodcast && onOpenLinkEbook) {
+      items.push({
+        text: t('ButtonLinkEbook'),
+        func: 'linkEbook'
+      })
+    }
+
     // Fork: organize a book's files into an [author]/[series]/[title] folder
     if (userIsAdminOrUp && !isPodcast && libraryItem.mediaType === 'book') {
       items.push({
@@ -744,6 +757,7 @@ export function useMediaCardActions({
     userCanUpdate,
     userIsAdminOrUp,
     onOpenMatch,
+    onOpenLinkEbook,
     sortableCompilation
   ])
 

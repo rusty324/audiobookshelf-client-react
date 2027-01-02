@@ -1,7 +1,7 @@
 'use client'
 
 import { deleteLibraryFileAction } from '@/app/actions/audioFileActions'
-import { updateEbookFileStatusAction } from '@/app/actions/ebookActions'
+import { unlinkEbookAction, updateEbookFileStatusAction } from '@/app/actions/ebookActions'
 import ContextMenuDropdown, { ContextMenuDropdownItem } from '@/components/ui/ContextMenuDropdown'
 import HelpTooltipIcon from '@/components/ui/HelpTooltipIcon'
 import IconBtn from '@/components/ui/IconBtn'
@@ -18,6 +18,8 @@ import { useTypeSafeTranslations } from '@/hooks/useTypeSafeTranslations'
 import { bytesPretty } from '@/lib/string'
 import { BookLibraryItem, LibraryFile } from '@/types/api'
 import { useCallback, useEffect, useMemo, useState, useTransition } from 'react'
+
+type EbookRow = LibraryFile & { isLinked?: boolean }
 
 interface EbookFilesTableProps {
   libraryItem: BookLibraryItem
@@ -40,10 +42,15 @@ export default function EbookFilesTable({ libraryItem, keepOpen = false, expande
 
   const { downloadFile } = useLibraryFileActions(libraryItem.id)
 
-  const ebookFiles = useMemo<LibraryFile[]>(() => (libraryItem.libraryFiles || []).filter((file) => file.fileType === 'ebook'), [libraryItem.libraryFiles])
+  // Fork: a linked ebook is outside the book's folder, so it is not in libraryFiles
+  const linkedEbook = libraryItem.media.ebookFile?.isLinked ? libraryItem.media.ebookFile : null
+  const ebookFiles = useMemo<EbookRow[]>(() => {
+    const folderEbooks = (libraryItem.libraryFiles || []).filter((file) => file.fileType === 'ebook')
+    return linkedEbook ? [{ ...linkedEbook, isSupplementary: false }, ...folderEbooks] : folderEbooks
+  }, [libraryItem.libraryFiles, linkedEbook])
 
   const libraryIsAudiobooksOnly = !!library.settings?.audiobooksOnly
-  const showMoreColumn = userCanDelete || userCanDownload || (userCanUpdate && !libraryIsAudiobooksOnly)
+  const showMoreColumn = (!!linkedEbook && userIsAdminOrUp) || userCanDelete || userCanDownload || (userCanUpdate && !libraryIsAudiobooksOnly)
 
   useEffect(() => {
     if (userIsAdminOrUp) {
@@ -118,11 +125,29 @@ export default function EbookFilesTable({ libraryItem, keepOpen = false, expande
     [libraryItem.id, showToast, startUpdateTransition, t]
   )
 
+  const handleUnlink = useCallback(
+    (file: EbookRow) => {
+      startUpdateTransition(async () => {
+        setProcessingIno(file.ino)
+        try {
+          await unlinkEbookAction(libraryItem.id)
+          showToast(t('ToastEbookUnlinked'), { type: 'success' })
+        } catch (error) {
+          console.error('Failed to unlink ebook', error)
+          showToast(t('ToastFailedToUpdate'), { type: 'error' })
+        } finally {
+          setProcessingIno(null)
+        }
+      })
+    },
+    [libraryItem.id, showToast, startUpdateTransition, t]
+  )
+
   const columns = useMemo(
     () => [
       {
         label: t('LabelPath'),
-        accessor: (row: LibraryFile) => {
+        accessor: (row: EbookRow) => {
           const isPrimary = !row.isSupplementary
           return (
             <span className="break-all">
@@ -135,6 +160,13 @@ export default function EbookFilesTable({ libraryItem, keepOpen = false, expande
                   </Tooltip>
                 </span>
               )}
+              {row.isLinked && (
+                <span className="ms-1 inline-block">
+                  <Tooltip text={t('LabelLinkedEbook')} position="top">
+                    <span className="material-symbols align-text-bottom text-base">link</span>
+                  </Tooltip>
+                </span>
+              )}
             </span>
           )
         },
@@ -143,7 +175,7 @@ export default function EbookFilesTable({ libraryItem, keepOpen = false, expande
       },
       {
         label: t('LabelSize'),
-        accessor: (row: LibraryFile) => bytesPretty(row.metadata.size),
+        accessor: (row: EbookRow) => bytesPretty(row.metadata.size),
         headerClassName: 'w-16 min-w-16 px-1 text-start sm:w-20 sm:min-w-20 sm:px-2',
         cellClassName: 'w-16 min-w-16 whitespace-nowrap px-1 py-1 text-start text-xs align-middle sm:w-20 sm:min-w-20 sm:px-2 md:text-sm'
       },
@@ -156,7 +188,7 @@ export default function EbookFilesTable({ libraryItem, keepOpen = false, expande
             </span>
           </span>
         ),
-        accessor: (row: LibraryFile) => (
+        accessor: (row: EbookRow) => (
           <IconBtn
             size="small"
             outlined
@@ -177,17 +209,18 @@ export default function EbookFilesTable({ libraryItem, keepOpen = false, expande
         ? [
             {
               label: '',
-              accessor: (row: LibraryFile) => {
+              accessor: (row: EbookRow) => {
                 const isPrimary = !row.isSupplementary
                 const items: ContextMenuDropdownItem[] = []
-                if (userCanUpdate && !libraryIsAudiobooksOnly) {
+                if (userCanUpdate && !libraryIsAudiobooksOnly && !row.isLinked) {
                   items.push({
                     text: isPrimary ? t('LabelSetEbookAsSupplementary') : t('LabelSetEbookAsPrimary'),
                     action: 'updateStatus'
                   })
                 }
                 if (userCanDownload) items.push({ text: t('LabelDownload'), action: 'download' })
-                if (userCanDelete) items.push({ text: t('ButtonDelete'), action: 'delete' })
+                if (row.isLinked && userIsAdminOrUp) items.push({ text: t('ButtonUnlinkEbook'), action: 'unlink' })
+                if (userCanDelete && !row.isLinked) items.push({ text: t('ButtonDelete'), action: 'delete' })
 
                 if (items.length === 0) return null
 
@@ -202,6 +235,7 @@ export default function EbookFilesTable({ libraryItem, keepOpen = false, expande
                     onAction={({ action }) => {
                       if (action === 'delete') handleDeleteFile(row)
                       else if (action === 'download') downloadFile(row.ino, row.metadata.filename)
+                      else if (action === 'unlink') handleUnlink(row)
                       else if (action === 'updateStatus') handleUpdateEbookStatus(row)
                     }}
                     usePortal
@@ -226,6 +260,8 @@ export default function EbookFilesTable({ libraryItem, keepOpen = false, expande
       handleReadEbook,
       handleDeleteFile,
       handleUpdateEbookStatus,
+      handleUnlink,
+      userIsAdminOrUp,
       downloadFile
     ]
   )
@@ -266,7 +302,7 @@ export default function EbookFilesTable({ libraryItem, keepOpen = false, expande
         keepOpen={keepOpen}
         headerActions={headerActions}
       >
-        <SimpleDataTable data={ebookFiles} columns={columns} getRowKey={(row) => row.ino} tableClassName="table-fixed" />
+        <SimpleDataTable data={ebookFiles} columns={columns} getRowKey={(row) => (row.isLinked ? `linked-${row.ino}` : row.ino)} tableClassName="table-fixed" />
       </CollapsibleSection>
 
       <ConfirmDialog isOpen={!!fileToDelete} message={t('MessageConfirmDeleteFile')} onClose={() => setFileToDelete(null)} onConfirm={handleConfirmDelete} />

@@ -183,6 +183,11 @@ export interface GetFilesystemPathsResponse {
   posix: boolean
 }
 
+/** Fork: a server folder's subfolders and ebook files */
+export interface EbookFolder extends GetFilesystemPathsResponse {
+  ebooks: { path: string; filename: string }[]
+}
+
 // ============================================================================
 // LIBRARIES
 // ============================================================================
@@ -589,12 +594,14 @@ export interface OrderedTrackFileData {
   exclude: boolean
 }
 
-interface EBookFile {
+export interface EBookFile {
   ino: string
   metadata: FileMetadata
   ebookFormat: string
   addedAt: number
   updatedAt: number
+  /** Fork: the file is outside the book's folder and is not in libraryFiles */
+  isLinked?: boolean
 }
 
 // FFProbe data is a complex nested structure returned by ffprobe/ffmpeg
